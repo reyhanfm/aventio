@@ -15,6 +15,9 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="font-sans antialiased bg-base-200">
+        <x-toast />
+        <x-confirm-modal />
+
         <div class="drawer lg:drawer-open">
             <input id="app-drawer" type="checkbox" class="drawer-toggle" />
 
@@ -32,7 +35,7 @@
 
                 <!-- Page Content -->
                 <main class="flex-1 p-4 sm:p-6 lg:p-8">
-                    <div class="max-w-7xl mx-auto">
+                    <div class="max-w-7xl mx-auto animate-fade-in-up">
                         {{ $slot }}
                     </div>
                 </main>

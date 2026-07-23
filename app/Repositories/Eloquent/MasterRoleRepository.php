@@ -57,4 +57,15 @@ class MasterRoleRepository implements MasterRoleRepositoryInterface
         $role = Role::findById($roleId);
         $role->syncPermissions($permissionIds);
     }
+
+    /**
+     * Dipakai untuk menandai checkbox permission mana saja yang sudah
+     * dimiliki role ini saat membuka halaman assign permission.
+     */
+    public function permissionIds(int $roleId): array
+    {
+        $role = Role::findById($roleId);
+
+        return $role->permissions()->pluck('id')->toArray();
+    }
 }

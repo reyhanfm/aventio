@@ -83,9 +83,13 @@ class MasterRoleController extends Controller implements HasMiddleware
     public function permissions(int $id): View
     {
         $role = $this->repository->find($id);
-        $permissions = $this->permissionRepository->all();
 
-        return view('MasterRole.permissions', compact('role', 'permissions'));
+        abort_if(! $role, 404);
+
+        $permissions = $this->permissionRepository->all();
+        $assignedPermissionIds = $this->repository->permissionIds($id);
+
+        return view('MasterRole.permissions', compact('role', 'permissions', 'assignedPermissionIds'));
     }
 
     public function syncPermissions(Request $request, int $id): RedirectResponse

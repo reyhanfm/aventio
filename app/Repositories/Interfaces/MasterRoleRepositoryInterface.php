@@ -16,4 +16,7 @@ interface MasterRoleRepositoryInterface
 
     /** Sinkronkan daftar permission_id ke role (dipakai halaman assign permission) */
     public function syncPermissions(int $roleId, array $permissionIds): void;
+
+    /** Daftar permission_id yang sudah dimiliki sebuah role (dipakai halaman assign permission) */
+    public function permissionIds(int $roleId): array;
 }
