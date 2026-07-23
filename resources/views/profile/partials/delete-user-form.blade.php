@@ -26,7 +26,7 @@
 
         <button
             type="button"
-            class="btn btn-error text-white gap-2"
+            class="btn btn-error gap-2"
             x-data
             x-on:click="$dispatch('confirm-action', {
                 formId: 'delete-account-form',

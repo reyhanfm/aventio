@@ -21,8 +21,8 @@ class MasterUserController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('can:master-user.view', only: ['index', 'show']),
-            new Middleware('can:master-user.create', only: ['create', 'store']),
-            new Middleware('can:master-user.edit', only: ['edit', 'update']),
+            new Middleware('can:master-user.create', only: ['store']),
+            new Middleware('can:master-user.edit', only: ['update']),
             new Middleware('can:master-user.delete', only: ['destroy']),
         ];
     }
@@ -32,11 +32,6 @@ class MasterUserController extends Controller implements HasMiddleware
         $users = $this->repository->all($request->input('search'));
 
         return view('MasterUser.index', compact('users'));
-    }
-
-    public function create(): View
-    {
-        return view('MasterUser.create');
     }
 
     public function store(Request $request): RedirectResponse
@@ -51,15 +46,6 @@ class MasterUserController extends Controller implements HasMiddleware
         $this->repository->create($data);
 
         return redirect()->route('master-user.index')->with('success', 'User berhasil ditambahkan.');
-    }
-
-    public function edit(int $id): View
-    {
-        $user = $this->repository->find($id);
-
-        abort_if(! $user, 404);
-
-        return view('MasterUser.edit', compact('user'));
     }
 
     public function update(Request $request, int $id): RedirectResponse

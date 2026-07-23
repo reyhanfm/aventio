@@ -1,10 +1,12 @@
 <x-app-layout>
     <x-slot name="header">
-        <div class="flex items-center gap-2">
-            <x-menu-icon icon="master-permission" class="w-6 h-6 text-secondary" />
+        <div class="flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-secondary/10 flex items-center justify-center shrink-0">
+                <x-menu-icon icon="master-permission" class="w-5 h-5 text-secondary" />
+            </span>
             <div>
                 <h2 class="font-semibold text-xl text-base-content leading-tight">Permission Role</h2>
-                <p class="text-sm text-base-content/50">{{ $role->name }}</p>
+                <p class="text-sm text-base-content/50 mt-0.5">Atur permission untuk role <span class="font-medium text-base-content/70">{{ $role->name }}</span></p>
             </div>
         </div>
     </x-slot>

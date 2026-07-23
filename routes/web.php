@@ -28,20 +28,24 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::resource('master-user', MasterUserController::class)
-        ->parameters(['master-user' => 'id']);
+        ->parameters(['master-user' => 'id'])
+        ->except(['create', 'edit']);
 
     Route::resource('master-role', MasterRoleController::class)
-        ->parameters(['master-role' => 'id']);
+        ->parameters(['master-role' => 'id'])
+        ->except(['create', 'edit']);
     Route::get('master-role/{id}/permissions', [MasterRoleController::class, 'permissions'])
         ->name('master-role.permissions');
     Route::put('master-role/{id}/permissions', [MasterRoleController::class, 'syncPermissions'])
         ->name('master-role.permissions.sync');
 
     Route::resource('master-permission', MasterPermissionController::class)
-        ->parameters(['master-permission' => 'id']);
+        ->parameters(['master-permission' => 'id'])
+        ->except(['create', 'edit']);
 
     Route::resource('master-menu-sidebar', MasterMenuSidebarController::class)
-        ->parameters(['master-menu-sidebar' => 'id']);
+        ->parameters(['master-menu-sidebar' => 'id'])
+        ->except(['create', 'edit']);
 });
 
 require __DIR__.'/auth.php';

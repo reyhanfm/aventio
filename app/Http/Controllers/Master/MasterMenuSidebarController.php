@@ -21,8 +21,8 @@ class MasterMenuSidebarController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('can:master-menu-sidebar.view', only: ['index']),
-            new Middleware('can:master-menu-sidebar.create', only: ['create', 'store']),
-            new Middleware('can:master-menu-sidebar.edit', only: ['edit', 'update']),
+            new Middleware('can:master-menu-sidebar.create', only: ['store']),
+            new Middleware('can:master-menu-sidebar.edit', only: ['update']),
             new Middleware('can:master-menu-sidebar.delete', only: ['destroy']),
         ];
     }
@@ -30,15 +30,12 @@ class MasterMenuSidebarController extends Controller implements HasMiddleware
     public function index(Request $request): View
     {
         $menus = $this->repository->all($request->input('search'));
+        // Dibutuhkan modal create/edit di index untuk mengisi dropdown "Menu Induk".
+        // Selalu ambil daftar lengkap (tanpa filter search) supaya pilihan induk tidak
+        // ikut hilang saat user sedang mencari menu tertentu.
+        $parents = $request->filled('search') ? $this->repository->all() : $menus;
 
-        return view('MasterMenuSidebar.index', compact('menus'));
-    }
-
-    public function create(): View
-    {
-        $parents = $this->repository->all();
-
-        return view('MasterMenuSidebar.create', compact('parents'));
+        return view('MasterMenuSidebar.index', compact('menus', 'parents'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -56,16 +53,6 @@ class MasterMenuSidebarController extends Controller implements HasMiddleware
         $this->repository->create($data);
 
         return redirect()->route('master-menu-sidebar.index')->with('success', 'Menu berhasil ditambahkan.');
-    }
-
-    public function edit(int $id): View
-    {
-        $menu = $this->repository->find($id);
-        $parents = $this->repository->all();
-
-        abort_if(! $menu, 404);
-
-        return view('MasterMenuSidebar.edit', compact('menu', 'parents'));
     }
 
     public function update(Request $request, int $id): RedirectResponse

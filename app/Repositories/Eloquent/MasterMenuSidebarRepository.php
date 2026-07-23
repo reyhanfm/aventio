@@ -15,14 +15,17 @@ class MasterMenuSidebarRepository implements MasterMenuSidebarRepositoryInterfac
 
     public function all(?string $search = null): array
     {
-        return DB::select($this->sql(self::MODULE, 'select_all'), [
+        $rows = DB::select($this->sql(self::MODULE, 'select_all'), [
             'search' => $search ? "%{$search}%" : null,
         ]);
+
+        return $this->castBooleans($rows, ['is_active']);
     }
 
     public function activeForUser(User $user): array
     {
         $menus = DB::select($this->sql(self::MODULE, 'select_active_for_sidebar'));
+        $menus = $this->castBooleans($menus, ['is_active']);
 
         // Superadmin (role 'Super Admin') lihat semua menu.
         if ($user->hasRole('Super Admin')) {
@@ -39,7 +42,7 @@ class MasterMenuSidebarRepository implements MasterMenuSidebarRepositoryInterfac
     {
         $rows = DB::select($this->sql(self::MODULE, 'select_by_id'), ['id' => $id]);
 
-        return $rows[0] ?? null;
+        return $this->castBooleans($rows[0] ?? null, ['is_active']);
     }
 
     public function create(array $data): int

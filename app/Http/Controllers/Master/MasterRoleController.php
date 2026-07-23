@@ -22,9 +22,9 @@ class MasterRoleController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('can:master-role.view', only: ['index', 'edit']),
-            new Middleware('can:master-role.create', only: ['create', 'store']),
-            new Middleware('can:master-role.edit', only: ['edit', 'update', 'permissions', 'syncPermissions']),
+            new Middleware('can:master-role.view', only: ['index']),
+            new Middleware('can:master-role.create', only: ['store']),
+            new Middleware('can:master-role.edit', only: ['update', 'permissions', 'syncPermissions']),
             new Middleware('can:master-role.delete', only: ['destroy']),
         ];
     }
@@ -36,11 +36,6 @@ class MasterRoleController extends Controller implements HasMiddleware
         return view('MasterRole.index', compact('roles'));
     }
 
-    public function create(): View
-    {
-        return view('MasterRole.create');
-    }
-
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -50,15 +45,6 @@ class MasterRoleController extends Controller implements HasMiddleware
         $this->repository->create($data);
 
         return redirect()->route('master-role.index')->with('success', 'Role berhasil ditambahkan.');
-    }
-
-    public function edit(int $id): View
-    {
-        $role = $this->repository->find($id);
-
-        abort_if(! $role, 404);
-
-        return view('MasterRole.edit', compact('role'));
     }
 
     public function update(Request $request, int $id): RedirectResponse

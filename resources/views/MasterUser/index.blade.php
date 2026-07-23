@@ -1,15 +1,25 @@
 <x-app-layout>
     <x-slot name="header">
         <div class="flex items-center justify-between gap-4 flex-wrap">
-            <div class="flex items-center gap-2">
-                <x-menu-icon icon="master-user" class="w-6 h-6 text-primary" />
-                <h2 class="font-semibold text-xl text-base-content leading-tight">Master User</h2>
+            <div class="flex items-center gap-3">
+                <span class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                    <x-menu-icon icon="master-user" class="w-5 h-5 text-primary" />
+                </span>
+                <div>
+                    <h2 class="font-semibold text-xl text-base-content leading-tight">Master User</h2>
+                    <p class="text-sm text-base-content/50 mt-0.5">Kelola akun pengguna yang dapat mengakses sistem.</p>
+                </div>
             </div>
             @can('master-user.create')
-                <a href="{{ route('master-user.create') }}" class="btn btn-primary btn-sm gap-2">
+                <button
+                    type="button"
+                    class="btn btn-primary btn-sm gap-2 shadow-sm"
+                    x-data
+                    x-on:click="$dispatch('open-modal', 'user-create')"
+                >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                     Tambah User
-                </a>
+                </button>
             @endcan
         </div>
     </x-slot>
@@ -17,15 +27,17 @@
     <div class="space-y-4">
         <div class="flex items-center justify-between gap-4 flex-wrap">
             <x-search-form placeholder="Cari nama / username" />
-            <p class="text-sm text-base-content/50">{{ count($users) }} pengguna</p>
+            <p class="text-sm text-base-content/50">
+                <span class="font-medium text-base-content/70">{{ count($users) }}</span> pengguna
+            </p>
         </div>
 
         <x-card :padded="false">
             <div class="overflow-x-auto">
                 <table class="table">
                     <thead>
-                        <tr class="text-xs uppercase text-base-content/50">
-                            <th>Nama</th>
+                        <tr class="text-xs font-semibold uppercase tracking-wide text-base-content/40 border-base-300/60">
+                            <th class="py-3">Nama</th>
                             <th>Username</th>
                             <th>Status</th>
                             <th class="text-right">Aksi</th>
@@ -33,14 +45,26 @@
                     </thead>
                     <tbody>
                         @forelse ($users as $user)
-                            <tr class="stagger-item animate-fade-in-up hover:bg-base-200/60">
-                                <td class="font-medium">{{ $user->name }}</td>
-                                <td class="text-base-content/60">{{ $user->username }}</td>
+                            <tr class="stagger-item animate-fade-in-up hover:bg-base-200/50 border-base-300/60">
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm font-semibold shrink-0">
+                                            {{ strtoupper(substr($user->name, 0, 1)) }}
+                                        </span>
+                                        <span class="font-medium text-base-content">{{ $user->name }}</span>
+                                    </div>
+                                </td>
+                                <td class="text-base-content/60 font-mono text-sm">{{ $user->username }}</td>
                                 <td><x-status-badge :active="$user->is_active" /></td>
                                 <td class="text-right">
                                     <div class="flex justify-end gap-1">
                                         @can('master-user.edit')
-                                            <a href="{{ route('master-user.edit', $user->id) }}" class="btn btn-ghost btn-xs text-primary hover:bg-primary/10">Edit</a>
+                                            <button
+                                                type="button"
+                                                class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+                                                x-data
+                                                x-on:click="$dispatch('open-modal', 'user-edit-{{ $user->id }}')"
+                                            >Edit</button>
                                         @endcan
                                         @can('master-user.delete')
                                             <x-delete-button
@@ -65,4 +89,86 @@
             </div>
         </x-card>
     </div>
+
+    {{-- Modal: Tambah User --}}
+    @can('master-user.create')
+        <x-form-modal
+            name="user-create"
+            :action="route('master-user.store')"
+            title="Tambah User"
+            description="Buat akun baru untuk mengakses sistem."
+            submitLabel="Simpan"
+        >
+            <div>
+                <x-input-label for="create-name" value="Nama" />
+                <x-text-input id="create-name" name="name" type="text" :value="old('_form_id') === 'user-create' ? old('name') : null" required autofocus />
+                @if (old('_form_id') === 'user-create')
+                    <x-input-error :messages="$errors->get('name')" />
+                @endif
+            </div>
+
+            <div>
+                <x-input-label for="create-username" value="Username" />
+                <x-text-input id="create-username" name="username" type="text" :value="old('_form_id') === 'user-create' ? old('username') : null" required />
+                @if (old('_form_id') === 'user-create')
+                    <x-input-error :messages="$errors->get('username')" />
+                @endif
+            </div>
+
+            <div>
+                <x-input-label for="create-password" value="Password" />
+                <x-text-input id="create-password" name="password" type="password" required />
+                @if (old('_form_id') === 'user-create')
+                    <x-input-error :messages="$errors->get('password')" />
+                @endif
+            </div>
+
+            <x-toggle name="is_active" label="Aktif" hint="User dapat login jika aktif" :checked="true" />
+        </x-form-modal>
+    @endcan
+
+    {{-- Modal: Edit User (satu per baris, data terisi otomatis) --}}
+    @can('master-user.edit')
+        @foreach ($users as $user)
+            <x-form-modal
+                name="user-edit-{{ $user->id }}"
+                :action="route('master-user.update', $user->id)"
+                method="PUT"
+                title="Edit User"
+                :description="$user->name"
+                submitLabel="Update"
+            >
+                <div>
+                    <x-input-label for="edit-name-{{ $user->id }}" value="Nama" />
+                    <x-text-input id="edit-name-{{ $user->id }}" name="name" type="text" :value="old('_form_id') === 'user-edit-' . $user->id ? old('name') : $user->name" required />
+                    @if (old('_form_id') === 'user-edit-' . $user->id)
+                        <x-input-error :messages="$errors->get('name')" />
+                    @endif
+                </div>
+
+                <div>
+                    <x-input-label for="edit-username-{{ $user->id }}" value="Username" />
+                    <x-text-input id="edit-username-{{ $user->id }}" name="username" type="text" :value="old('_form_id') === 'user-edit-' . $user->id ? old('username') : $user->username" required />
+                    @if (old('_form_id') === 'user-edit-' . $user->id)
+                        <x-input-error :messages="$errors->get('username')" />
+                    @endif
+                </div>
+
+                <div>
+                    <x-input-label for="edit-password-{{ $user->id }}" value="Password baru (kosongkan jika tidak diubah)" />
+                    <x-text-input id="edit-password-{{ $user->id }}" name="password" type="password" />
+                    @if (old('_form_id') === 'user-edit-' . $user->id)
+                        <x-input-error :messages="$errors->get('password')" />
+                    @endif
+                </div>
+
+                <x-toggle
+                    name="is_active"
+                    label="Aktif"
+                    hint="User dapat login jika aktif"
+                    :checked="old('_form_id') === 'user-edit-' . $user->id ? old('is_active') : $user->is_active"
+                />
+            </x-form-modal>
+        @endforeach
+    @endcan
 </x-app-layout>

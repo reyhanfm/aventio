@@ -21,8 +21,8 @@ class MasterPermissionController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('can:master-permission.view', only: ['index']),
-            new Middleware('can:master-permission.create', only: ['create', 'store']),
-            new Middleware('can:master-permission.edit', only: ['edit', 'update']),
+            new Middleware('can:master-permission.create', only: ['store']),
+            new Middleware('can:master-permission.edit', only: ['update']),
             new Middleware('can:master-permission.delete', only: ['destroy']),
         ];
     }
@@ -34,11 +34,6 @@ class MasterPermissionController extends Controller implements HasMiddleware
         return view('MasterPermission.index', compact('permissions'));
     }
 
-    public function create(): View
-    {
-        return view('MasterPermission.create');
-    }
-
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -48,15 +43,6 @@ class MasterPermissionController extends Controller implements HasMiddleware
         $this->repository->create($data);
 
         return redirect()->route('master-permission.index')->with('success', 'Permission berhasil ditambahkan.');
-    }
-
-    public function edit(int $id): View
-    {
-        $permission = $this->repository->find($id);
-
-        abort_if(! $permission, 404);
-
-        return view('MasterPermission.edit', compact('permission'));
     }
 
     public function update(Request $request, int $id): RedirectResponse

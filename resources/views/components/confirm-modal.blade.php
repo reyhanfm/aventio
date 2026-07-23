@@ -89,7 +89,7 @@
             <button type="button" class="btn btn-ghost btn-sm" x-on:click="show = false" x-text="cancelText"></button>
             <button
                 type="button"
-                class="btn btn-sm text-white"
+                class="btn btn-sm"
                 :class="{
                     'btn-error': variant === 'error',
                     'btn-warning': variant === 'warning',

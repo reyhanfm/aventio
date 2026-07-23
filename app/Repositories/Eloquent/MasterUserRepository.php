@@ -18,14 +18,14 @@ class MasterUserRepository implements MasterUserRepositoryInterface
             'search' => $search ? "%{$search}%" : null,
         ]);
 
-        return $rows;
+        return $this->castBooleans($rows, ['is_active']);
     }
 
     public function find(int $id): ?object
     {
         $rows = DB::select($this->sql(self::MODULE, 'select_by_id'), ['id' => $id]);
 
-        return $rows[0] ?? null;
+        return $this->castBooleans($rows[0] ?? null, ['is_active']);
     }
 
     public function create(array $data): int

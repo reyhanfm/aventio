@@ -1,3 +1,3 @@
-<button {{ $attributes->merge(['type' => 'submit', 'class' => 'btn btn-error text-white gap-2']) }}>
+<button {{ $attributes->merge(['type' => 'submit', 'class' => 'btn btn-error gap-2']) }}>
     {{ $slot }}
 </button>
