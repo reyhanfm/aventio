@@ -1,0 +1,2911 @@
+diff --git a/.env.example b/.env.example
+index c0660ea..f463fdf 100644
+--- a/.env.example
++++ b/.env.example
+@@ -20,12 +20,12 @@ LOG_STACK=single
+ LOG_DEPRECATIONS_CHANNEL=null
+ LOG_LEVEL=debug
+ 
+-DB_CONNECTION=sqlite
+-# DB_HOST=127.0.0.1
+-# DB_PORT=3306
+-# DB_DATABASE=laravel
+-# DB_USERNAME=root
+-# DB_PASSWORD=
++DB_CONNECTION=pgsql
++DB_HOST=127.0.0.1
++DB_PORT=5432
++DB_DATABASE=aventio
++DB_USERNAME=postgres
++DB_PASSWORD=
+ 
+ SESSION_DRIVER=database
+ SESSION_LIFETIME=120
+diff --git a/app/Http/Controllers/Auth/ConfirmablePasswordController.php b/app/Http/Controllers/Auth/ConfirmablePasswordController.php
+index 712394a..86ff86e 100644
+--- a/app/Http/Controllers/Auth/ConfirmablePasswordController.php
++++ b/app/Http/Controllers/Auth/ConfirmablePasswordController.php
+@@ -25,7 +25,7 @@ public function show(): View
+     public function store(Request $request): RedirectResponse
+     {
+         if (! Auth::guard('web')->validate([
+-            'email' => $request->user()->email,
++            'username' => $request->user()->username,
+             'password' => $request->password,
+         ])) {
+             throw ValidationException::withMessages([
+diff --git a/app/Http/Controllers/Auth/EmailVerificationNotificationController.php b/app/Http/Controllers/Auth/EmailVerificationNotificationController.php
+deleted file mode 100644
+index f64fa9b..0000000
+--- a/app/Http/Controllers/Auth/EmailVerificationNotificationController.php
++++ /dev/null
+@@ -1,24 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Auth;
+-
+-use App\Http\Controllers\Controller;
+-use Illuminate\Http\RedirectResponse;
+-use Illuminate\Http\Request;
+-
+-class EmailVerificationNotificationController extends Controller
+-{
+-    /**
+-     * Send a new email verification notification.
+-     */
+-    public function store(Request $request): RedirectResponse
+-    {
+-        if ($request->user()->hasVerifiedEmail()) {
+-            return redirect()->intended(route('dashboard', absolute: false));
+-        }
+-
+-        $request->user()->sendEmailVerificationNotification();
+-
+-        return back()->with('status', 'verification-link-sent');
+-    }
+-}
+diff --git a/app/Http/Controllers/Auth/EmailVerificationPromptController.php b/app/Http/Controllers/Auth/EmailVerificationPromptController.php
+deleted file mode 100644
+index ee3cb6f..0000000
+--- a/app/Http/Controllers/Auth/EmailVerificationPromptController.php
++++ /dev/null
+@@ -1,21 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Auth;
+-
+-use App\Http\Controllers\Controller;
+-use Illuminate\Http\RedirectResponse;
+-use Illuminate\Http\Request;
+-use Illuminate\View\View;
+-
+-class EmailVerificationPromptController extends Controller
+-{
+-    /**
+-     * Display the email verification prompt.
+-     */
+-    public function __invoke(Request $request): RedirectResponse|View
+-    {
+-        return $request->user()->hasVerifiedEmail()
+-                    ? redirect()->intended(route('dashboard', absolute: false))
+-                    : view('auth.verify-email');
+-    }
+-}
+diff --git a/app/Http/Controllers/Auth/NewPasswordController.php b/app/Http/Controllers/Auth/NewPasswordController.php
+deleted file mode 100644
+index fc16e14..0000000
+--- a/app/Http/Controllers/Auth/NewPasswordController.php
++++ /dev/null
+@@ -1,63 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Auth;
+-
+-use App\Http\Controllers\Controller;
+-use App\Models\User;
+-use Illuminate\Auth\Events\PasswordReset;
+-use Illuminate\Http\RedirectResponse;
+-use Illuminate\Http\Request;
+-use Illuminate\Support\Facades\Hash;
+-use Illuminate\Support\Facades\Password;
+-use Illuminate\Support\Str;
+-use Illuminate\Validation\Rules;
+-use Illuminate\Validation\ValidationException;
+-use Illuminate\View\View;
+-
+-class NewPasswordController extends Controller
+-{
+-    /**
+-     * Display the password reset view.
+-     */
+-    public function create(Request $request): View
+-    {
+-        return view('auth.reset-password', ['request' => $request]);
+-    }
+-
+-    /**
+-     * Handle an incoming new password request.
+-     *
+-     * @throws ValidationException
+-     */
+-    public function store(Request $request): RedirectResponse
+-    {
+-        $request->validate([
+-            'token' => ['required'],
+-            'email' => ['required', 'email'],
+-            'password' => ['required', 'confirmed', Rules\Password::defaults()],
+-        ]);
+-
+-        // Here we will attempt to reset the user's password. If it is successful we
+-        // will update the password on an actual user model and persist it to the
+-        // database. Otherwise we will parse the error and return the response.
+-        $status = Password::reset(
+-            $request->only('email', 'password', 'password_confirmation', 'token'),
+-            function (User $user) use ($request) {
+-                $user->forceFill([
+-                    'password' => Hash::make($request->password),
+-                    'remember_token' => Str::random(60),
+-                ])->save();
+-
+-                event(new PasswordReset($user));
+-            }
+-        );
+-
+-        // If the password was successfully reset, we will redirect the user back to
+-        // the application's home authenticated view. If there is an error we can
+-        // redirect them back to where they came from with their error message.
+-        return $status == Password::PASSWORD_RESET
+-                    ? redirect()->route('login')->with('status', __($status))
+-                    : back()->withInput($request->only('email'))
+-                        ->withErrors(['email' => __($status)]);
+-    }
+-}
+diff --git a/app/Http/Controllers/Auth/PasswordResetLinkController.php b/app/Http/Controllers/Auth/PasswordResetLinkController.php
+deleted file mode 100644
+index 1bc9c11..0000000
+--- a/app/Http/Controllers/Auth/PasswordResetLinkController.php
++++ /dev/null
+@@ -1,45 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Auth;
+-
+-use App\Http\Controllers\Controller;
+-use Illuminate\Http\RedirectResponse;
+-use Illuminate\Http\Request;
+-use Illuminate\Support\Facades\Password;
+-use Illuminate\Validation\ValidationException;
+-use Illuminate\View\View;
+-
+-class PasswordResetLinkController extends Controller
+-{
+-    /**
+-     * Display the password reset link request view.
+-     */
+-    public function create(): View
+-    {
+-        return view('auth.forgot-password');
+-    }
+-
+-    /**
+-     * Handle an incoming password reset link request.
+-     *
+-     * @throws ValidationException
+-     */
+-    public function store(Request $request): RedirectResponse
+-    {
+-        $request->validate([
+-            'email' => ['required', 'email'],
+-        ]);
+-
+-        // We will send the password reset link to this user. Once we have attempted
+-        // to send the link, we will examine the response then see the message we
+-        // need to show to the user. Finally, we'll send out a proper response.
+-        $status = Password::sendResetLink(
+-            $request->only('email')
+-        );
+-
+-        return $status == Password::RESET_LINK_SENT
+-                    ? back()->with('status', __($status))
+-                    : back()->withInput($request->only('email'))
+-                        ->withErrors(['email' => __($status)]);
+-    }
+-}
+diff --git a/app/Http/Controllers/Auth/RegisteredUserController.php b/app/Http/Controllers/Auth/RegisteredUserController.php
+index 44a3930..bad2c69 100644
+--- a/app/Http/Controllers/Auth/RegisteredUserController.php
++++ b/app/Http/Controllers/Auth/RegisteredUserController.php
+@@ -4,7 +4,6 @@
+ 
+ use App\Http\Controllers\Controller;
+ use App\Models\User;
+-use Illuminate\Auth\Events\Registered;
+ use Illuminate\Http\RedirectResponse;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\Auth;
+@@ -32,18 +31,16 @@ public function store(Request $request): RedirectResponse
+     {
+         $request->validate([
+             'name' => ['required', 'string', 'max:255'],
+-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
++            'username' => ['required', 'string', 'max:255', 'unique:'.User::class],
+             'password' => ['required', 'confirmed', Rules\Password::defaults()],
+         ]);
+ 
+         $user = User::create([
+             'name' => $request->name,
+-            'email' => $request->email,
++            'username' => $request->username,
+             'password' => Hash::make($request->password),
+         ]);
+ 
+-        event(new Registered($user));
+-
+         Auth::login($user);
+ 
+         return redirect(route('dashboard', absolute: false));
+diff --git a/app/Http/Controllers/Auth/VerifyEmailController.php b/app/Http/Controllers/Auth/VerifyEmailController.php
+deleted file mode 100644
+index 784765e..0000000
+--- a/app/Http/Controllers/Auth/VerifyEmailController.php
++++ /dev/null
+@@ -1,27 +0,0 @@
+-<?php
+-
+-namespace App\Http\Controllers\Auth;
+-
+-use App\Http\Controllers\Controller;
+-use Illuminate\Auth\Events\Verified;
+-use Illuminate\Foundation\Auth\EmailVerificationRequest;
+-use Illuminate\Http\RedirectResponse;
+-
+-class VerifyEmailController extends Controller
+-{
+-    /**
+-     * Mark the authenticated user's email address as verified.
+-     */
+-    public function __invoke(EmailVerificationRequest $request): RedirectResponse
+-    {
+-        if ($request->user()->hasVerifiedEmail()) {
+-            return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+-        }
+-
+-        if ($request->user()->markEmailAsVerified()) {
+-            event(new Verified($request->user()));
+-        }
+-
+-        return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+-    }
+-}
+diff --git a/app/Http/Controllers/Master/MasterMenuSidebarController.php b/app/Http/Controllers/Master/MasterMenuSidebarController.php
+new file mode 100644
+index 0000000..a632ff5
+--- /dev/null
++++ b/app/Http/Controllers/Master/MasterMenuSidebarController.php
+@@ -0,0 +1,86 @@
++<?php
++
++namespace App\Http\Controllers\Master;
++
++use App\Http\Controllers\Controller;
++use App\Repositories\Interfaces\MasterMenuSidebarRepositoryInterface;
++use Illuminate\Http\RedirectResponse;
++use Illuminate\Http\Request;
++use Illuminate\View\View;
++
++class MasterMenuSidebarController extends Controller
++{
++    public function __construct(
++        protected MasterMenuSidebarRepositoryInterface $repository
++    ) {
++        $this->middleware('can:master-menu-sidebar.view')->only(['index']);
++        $this->middleware('can:master-menu-sidebar.create')->only(['create', 'store']);
++        $this->middleware('can:master-menu-sidebar.edit')->only(['edit', 'update']);
++        $this->middleware('can:master-menu-sidebar.delete')->only(['destroy']);
++    }
++
++    public function index(Request $request): View
++    {
++        $menus = $this->repository->all($request->input('search'));
++
++        return view('MasterMenuSidebar.index', compact('menus'));
++    }
++
++    public function create(): View
++    {
++        $parents = $this->repository->all();
++
++        return view('MasterMenuSidebar.create', compact('parents'));
++    }
++
++    public function store(Request $request): RedirectResponse
++    {
++        $data = $request->validate([
++            'parent_id' => ['nullable', 'integer'],
++            'name' => ['required', 'string', 'max:255'],
++            'route' => ['nullable', 'string', 'max:255'],
++            'icon' => ['nullable', 'string', 'max:255'],
++            'permission_name' => ['nullable', 'string', 'max:255'],
++            'sort_order' => ['nullable', 'integer'],
++            'is_active' => ['nullable', 'boolean'],
++        ]);
++
++        $this->repository->create($data);
++
++        return redirect()->route('master-menu-sidebar.index')->with('success', 'Menu berhasil ditambahkan.');
++    }
++
++    public function edit(int $id): View
++    {
++        $menu = $this->repository->find($id);
++        $parents = $this->repository->all();
++
++        abort_if(! $menu, 404);
++
++        return view('MasterMenuSidebar.edit', compact('menu', 'parents'));
++    }
++
++    public function update(Request $request, int $id): RedirectResponse
++    {
++        $data = $request->validate([
++            'parent_id' => ['nullable', 'integer'],
++            'name' => ['required', 'string', 'max:255'],
++            'route' => ['nullable', 'string', 'max:255'],
++            'icon' => ['nullable', 'string', 'max:255'],
++            'permission_name' => ['nullable', 'string', 'max:255'],
++            'sort_order' => ['nullable', 'integer'],
++            'is_active' => ['nullable', 'boolean'],
++        ]);
++
++        $this->repository->update($id, $data);
++
++        return redirect()->route('master-menu-sidebar.index')->with('success', 'Menu berhasil diperbarui.');
++    }
++
++    public function destroy(int $id): RedirectResponse
++    {
++        $this->repository->delete($id);
++
++        return redirect()->route('master-menu-sidebar.index')->with('success', 'Menu berhasil dihapus.');
++    }
++}
+diff --git a/app/Http/Controllers/Master/MasterPermissionController.php b/app/Http/Controllers/Master/MasterPermissionController.php
+new file mode 100644
+index 0000000..2b10d8f
+--- /dev/null
++++ b/app/Http/Controllers/Master/MasterPermissionController.php
+@@ -0,0 +1,71 @@
++<?php
++
++namespace App\Http\Controllers\Master;
++
++use App\Http\Controllers\Controller;
++use App\Repositories\Interfaces\MasterPermissionRepositoryInterface;
++use Illuminate\Http\RedirectResponse;
++use Illuminate\Http\Request;
++use Illuminate\View\View;
++
++class MasterPermissionController extends Controller
++{
++    public function __construct(
++        protected MasterPermissionRepositoryInterface $repository
++    ) {
++        $this->middleware('can:master-permission.view')->only(['index']);
++        $this->middleware('can:master-permission.create')->only(['create', 'store']);
++        $this->middleware('can:master-permission.edit')->only(['edit', 'update']);
++        $this->middleware('can:master-permission.delete')->only(['destroy']);
++    }
++
++    public function index(Request $request): View
++    {
++        $permissions = $this->repository->all($request->input('search'));
++
++        return view('MasterPermission.index', compact('permissions'));
++    }
++
++    public function create(): View
++    {
++        return view('MasterPermission.create');
++    }
++
++    public function store(Request $request): RedirectResponse
++    {
++        $data = $request->validate([
++            'name' => ['required', 'string', 'max:255', 'unique:TB_M_PERMISSION,name'],
++        ]);
++
++        $this->repository->create($data);
++
++        return redirect()->route('master-permission.index')->with('success', 'Permission berhasil ditambahkan.');
++    }
++
++    public function edit(int $id): View
++    {
++        $permission = $this->repository->find($id);
++
++        abort_if(! $permission, 404);
++
++        return view('MasterPermission.edit', compact('permission'));
++    }
++
++    public function update(Request $request, int $id): RedirectResponse
++    {
++        $data = $request->validate([
++            'name' => ['required', 'string', 'max:255', 'unique:TB_M_PERMISSION,name,' . $id],
++        ]);
++
++        $this->repository->update($id, $data);
++
++        return redirect()->route('master-permission.index')->with('success', 'Permission berhasil diperbarui.');
++    }
++
++    public function destroy(int $id): RedirectResponse
++    {
++        $this->repository->delete($id);
++
++        return redirect()->route('master-permission.index')->with('success', 'Permission berhasil dihapus.');
++    }
++}
+diff --git a/app/Http/Controllers/Master/MasterRoleController.php b/app/Http/Controllers/Master/MasterRoleController.php
+new file mode 100644
+index 0000000..6779edd
+--- /dev/null
++++ b/app/Http/Controllers/Master/MasterRoleController.php
+@@ -0,0 +1,94 @@
++<?php
++
++namespace App\Http\Controllers\Master;
++
++use App\Http\Controllers\Controller;
++use App\Repositories\Interfaces\MasterPermissionRepositoryInterface;
++use App\Repositories\Interfaces\MasterRoleRepositoryInterface;
++use Illuminate\Http\RedirectResponse;
++use Illuminate\Http\Request;
++use Illuminate\View\View;
++
++class MasterRoleController extends Controller
++{
++    public function __construct(
++        protected MasterRoleRepositoryInterface $repository,
++        protected MasterPermissionRepositoryInterface $permissionRepository,
++    ) {
++        $this->middleware('can:master-role.view')->only(['index', 'edit']);
++        $this->middleware('can:master-role.create')->only(['create', 'store']);
++        $this->middleware('can:master-role.edit')->only(['edit', 'update', 'permissions', 'syncPermissions']);
++        $this->middleware('can:master-role.delete')->only(['destroy']);
++    }
++
++    public function index(Request $request): View
++    {
++        $roles = $this->repository->all($request->input('search'));
++
++        return view('MasterRole.index', compact('roles'));
++    }
++
++    public function create(): View
++    {
++        return view('MasterRole.create');
++    }
++
++    public function store(Request $request): RedirectResponse
++    {
++        $data = $request->validate([
++            'name' => ['required', 'string', 'max:255', 'unique:TB_M_ROLE,name'],
++        ]);
++
++        $this->repository->create($data);
++
++        return redirect()->route('master-role.index')->with('success', 'Role berhasil ditambahkan.');
++    }
++
++    public function edit(int $id): View
++    {
++        $role = $this->repository->find($id);
++
++        abort_if(! $role, 404);
++
++        return view('MasterRole.edit', compact('role'));
++    }
++
++    public function update(Request $request, int $id): RedirectResponse
++    {
++        $data = $request->validate([
++            'name' => ['required', 'string', 'max:255', 'unique:TB_M_ROLE,name,' . $id],
++        ]);
++
++        $this->repository->update($id, $data);
++
++        return redirect()->route('master-role.index')->with('success', 'Role berhasil diperbarui.');
++    }
++
++    public function destroy(int $id): RedirectResponse
++    {
++        $this->repository->delete($id);
++
++        return redirect()->route('master-role.index')->with('success', 'Role berhasil dihapus.');
++    }
++
++    /** Halaman centang permission untuk sebuah role */
++    public function permissions(int $id): View
++    {
++        $role = $this->repository->find($id);
++        $permissions = $this->permissionRepository->all();
++
++        return view('MasterRole.permissions', compact('role', 'permissions'));
++    }
++
++    public function syncPermissions(Request $request, int $id): RedirectResponse
++    {
++        $data = $request->validate([
++            'permission_ids' => ['array'],
++            'permission_ids.*' => ['integer'],
++        ]);
++
++        $this->repository->syncPermissions($id, $data['permission_ids'] ?? []);
++
++        return redirect()->route('master-role.index')->with('success', 'Permission role berhasil disimpan.');
++    }
++}
+diff --git a/app/Http/Controllers/Master/MasterUserController.php b/app/Http/Controllers/Master/MasterUserController.php
+new file mode 100644
+index 0000000..14993e5
+--- /dev/null
++++ b/app/Http/Controllers/Master/MasterUserController.php
+@@ -0,0 +1,77 @@
++<?php
++
++namespace App\Http\Controllers\Master;
++
++use App\Http\Controllers\Controller;
++use App\Repositories\Interfaces\MasterUserRepositoryInterface;
++use Illuminate\Http\RedirectResponse;
++use Illuminate\Http\Request;
++use Illuminate\View\View;
++
++class MasterUserController extends Controller
++{
++    public function __construct(
++        protected MasterUserRepositoryInterface $repository
++    ) {
++        $this->middleware('can:master-user.view')->only(['index', 'show']);
++        $this->middleware('can:master-user.create')->only(['create', 'store']);
++        $this->middleware('can:master-user.edit')->only(['edit', 'update']);
++        $this->middleware('can:master-user.delete')->only(['destroy']);
++    }
++
++    public function index(Request $request): View
++    {
++        $users = $this->repository->all($request->input('search'));
++
++        return view('MasterUser.index', compact('users'));
++    }
++
++    public function create(): View
++    {
++        return view('MasterUser.create');
++    }
++
++    public function store(Request $request): RedirectResponse
++    {
++        $data = $request->validate([
++            'name' => ['required', 'string', 'max:255'],
++            'username' => ['required', 'string', 'max:255', 'unique:TB_M_USER,username'],
++            'password' => ['required', 'string', 'min:8'],
++            'is_active' => ['nullable', 'boolean'],
++        ]);
++
++        $this->repository->create($data);
++
++        return redirect()->route('master-user.index')->with('success', 'User berhasil ditambahkan.');
++    }
++
++    public function edit(int $id): View
++    {
++        $user = $this->repository->find($id);
++
++        abort_if(! $user, 404);
++
++        return view('MasterUser.edit', compact('user'));
++    }
++
++    public function update(Request $request, int $id): RedirectResponse
++    {
++        $data = $request->validate([
++            'name' => ['required', 'string', 'max:255'],
++            'username' => ['required', 'string', 'max:255', 'unique:TB_M_USER,username,' . $id],
++            'password' => ['nullable', 'string', 'min:8'],
++            'is_active' => ['nullable', 'boolean'],
++        ]);
++
++        $this->repository->update($id, $data);
++
++        return redirect()->route('master-user.index')->with('success', 'User berhasil diperbarui.');
++    }
++
++    public function destroy(int $id): RedirectResponse
++    {
++        $this->repository->delete($id);
++
++        return redirect()->route('master-user.index')->with('success', 'User berhasil dihapus.');
++    }
++}
+diff --git a/app/Http/Controllers/ProfileController.php b/app/Http/Controllers/ProfileController.php
+index a48eb8d..e541e48 100644
+--- a/app/Http/Controllers/ProfileController.php
++++ b/app/Http/Controllers/ProfileController.php
+@@ -27,11 +27,6 @@ public function edit(Request $request): View
+     public function update(ProfileUpdateRequest $request): RedirectResponse
+     {
+         $request->user()->fill($request->validated());
+-
+-        if ($request->user()->isDirty('email')) {
+-            $request->user()->email_verified_at = null;
+-        }
+-
+         $request->user()->save();
+ 
+         return Redirect::route('profile.edit')->with('status', 'profile-updated');
+diff --git a/app/Http/Requests/Auth/LoginRequest.php b/app/Http/Requests/Auth/LoginRequest.php
+index 1be67ce..ece5e55 100644
+--- a/app/Http/Requests/Auth/LoginRequest.php
++++ b/app/Http/Requests/Auth/LoginRequest.php
+@@ -28,7 +28,7 @@ public function authorize(): bool
+     public function rules(): array
+     {
+         return [
+-            'username' => ['required', 'string', 'username'],
++            'username' => ['required', 'string'],
+             'password' => ['required', 'string'],
+         ];
+     }
+diff --git a/app/Http/Requests/ProfileUpdateRequest.php b/app/Http/Requests/ProfileUpdateRequest.php
+index e2202dd..4909565 100644
+--- a/app/Http/Requests/ProfileUpdateRequest.php
++++ b/app/Http/Requests/ProfileUpdateRequest.php
+@@ -18,11 +18,9 @@ public function rules(): array
+     {
+         return [
+             'name' => ['required', 'string', 'max:255'],
+-            'email' => [
++            'username' => [
+                 'required',
+                 'string',
+-                'lowercase',
+-                'email',
+                 'max:255',
+                 Rule::unique(User::class)->ignore($this->user()->id),
+             ],
+diff --git a/app/Models/User.php b/app/Models/User.php
+index f6ba1d2..a317d43 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -2,20 +2,26 @@
+ 
+ namespace App\Models;
+ 
+-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+ use Database\Factories\UserFactory;
+ use Illuminate\Database\Eloquent\Attributes\Fillable;
+ use Illuminate\Database\Eloquent\Attributes\Hidden;
+ use Illuminate\Database\Eloquent\Factories\HasFactory;
++use Illuminate\Database\Eloquent\SoftDeletes;
+ use Illuminate\Foundation\Auth\User as Authenticatable;
+ use Illuminate\Notifications\Notifiable;
++use Spatie\Permission\Traits\HasRoles;
+ 
+-#[Fillable(['name', 'email', 'password'])]
++#[Fillable(['name', 'username', 'password', 'is_active'])]
+ #[Hidden(['password', 'remember_token'])]
+ class User extends Authenticatable
+ {
+     /** @use HasFactory<UserFactory> */
+-    use HasFactory, Notifiable;
++    use HasFactory, Notifiable, SoftDeletes, HasRoles;
++
++    /**
++     * Nama tabel fisik (mengikuti aturan penamaan TB_M_ untuk tabel master).
++     */
++    protected $table = 'TB_M_USER';
+ 
+     /**
+      * Get the attributes that should be cast.
+@@ -25,8 +31,8 @@ class User extends Authenticatable
+     protected function casts(): array
+     {
+         return [
+-            'email_verified_at' => 'datetime',
+             'password' => 'hashed',
++            'is_active' => 'boolean',
+         ];
+     }
+ }
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 452e6b6..ea0d491 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -3,6 +3,14 @@
+ namespace App\Providers;
+ 
+ use Illuminate\Support\ServiceProvider;
++use App\Repositories\Interfaces\MasterUserRepositoryInterface;
++use App\Repositories\Eloquent\MasterUserRepository;
++use App\Repositories\Interfaces\MasterRoleRepositoryInterface;
++use App\Repositories\Eloquent\MasterRoleRepository;
++use App\Repositories\Interfaces\MasterPermissionRepositoryInterface;
++use App\Repositories\Eloquent\MasterPermissionRepository;
++use App\Repositories\Interfaces\MasterMenuSidebarRepositoryInterface;
++use App\Repositories\Eloquent\MasterMenuSidebarRepository;
+ 
+ class AppServiceProvider extends ServiceProvider
+ {
+@@ -11,7 +19,10 @@ class AppServiceProvider extends ServiceProvider
+      */
+     public function register(): void
+     {
+-        //
++        $this->app->bind(MasterUserRepositoryInterface::class, MasterUserRepository::class);
++        $this->app->bind(MasterRoleRepositoryInterface::class, MasterRoleRepository::class);
++        $this->app->bind(MasterPermissionRepositoryInterface::class, MasterPermissionRepository::class);
++        $this->app->bind(MasterMenuSidebarRepositoryInterface::class, MasterMenuSidebarRepository::class);
+     }
+ 
+     /**
+diff --git a/app/Repositories/Concerns/LoadsSqlFile.php b/app/Repositories/Concerns/LoadsSqlFile.php
+new file mode 100644
+index 0000000..981a3f5
+--- /dev/null
++++ b/app/Repositories/Concerns/LoadsSqlFile.php
+@@ -0,0 +1,18 @@
++<?php
++
++namespace App\Repositories\Concerns;
++
++trait LoadsSqlFile
++{
++    /**
++     * Ambil isi file SQL dari resources/sql/{module}/{file}.sql
++     */
++    protected function sql(string $module, string $file): string
++    {
++        $path = resource_path("sql/{$module}/{$file}.sql");
++
++        abort_unless(file_exists($path), 500, "Query file tidak ditemukan: {$path}");
++
++        return file_get_contents($path);
++    }
++}
+diff --git a/app/Repositories/Eloquent/MasterMenuSidebarRepository.php b/app/Repositories/Eloquent/MasterMenuSidebarRepository.php
+new file mode 100644
+index 0000000..e497e29
+--- /dev/null
++++ b/app/Repositories/Eloquent/MasterMenuSidebarRepository.php
+@@ -0,0 +1,78 @@
++<?php
++
++namespace App\Repositories\Eloquent;
++
++use App\Models\User;
++use App\Repositories\Concerns\LoadsSqlFile;
++use App\Repositories\Interfaces\MasterMenuSidebarRepositoryInterface;
++use Illuminate\Support\Facades\DB;
++
++class MasterMenuSidebarRepository implements MasterMenuSidebarRepositoryInterface
++{
++    use LoadsSqlFile;
++
++    private const MODULE = 'master_menu_sidebar';
++
++    public function all(?string $search = null): array
++    {
++        return DB::select($this->sql(self::MODULE, 'select_all'), [
++            'search' => $search ? "%{$search}%" : null,
++        ]);
++    }
++
++    public function activeForUser(User $user): array
++    {
++        $menus = DB::select($this->sql(self::MODULE, 'select_active_for_sidebar'));
++
++        // Superadmin (role 'Super Admin') lihat semua menu.
++        if ($user->hasRole('Super Admin')) {
++            return $menus;
++        }
++
++        return array_values(array_filter($menus, function ($menu) use ($user) {
++            // Menu tanpa permission_name dianggap menu publik (mis. Dashboard).
++            return blank($menu->permission_name) || $user->can($menu->permission_name);
++        }));
++    }
++
++    public function find(int $id): ?object
++    {
++        $rows = DB::select($this->sql(self::MODULE, 'select_by_id'), ['id' => $id]);
++
++        return $rows[0] ?? null;
++    }
++
++    public function create(array $data): int
++    {
++        $rows = DB::select($this->sql(self::MODULE, 'insert'), [
++            'parent_id' => $data['parent_id'] ?? null,
++            'name' => $data['name'],
++            'route' => $data['route'] ?? null,
++            'icon' => $data['icon'] ?? null,
++            'permission_name' => $data['permission_name'] ?? null,
++            'sort_order' => $data['sort_order'] ?? 0,
++            'is_active' => $data['is_active'] ?? true,
++        ]);
++
++        return $rows[0]->id;
++    }
++
++    public function update(int $id, array $data): bool
++    {
++        return DB::affectingStatement($this->sql(self::MODULE, 'update'), [
++            'id' => $id,
++            'parent_id' => $data['parent_id'] ?? null,
++            'name' => $data['name'],
++            'route' => $data['route'] ?? null,
++            'icon' => $data['icon'] ?? null,
++            'permission_name' => $data['permission_name'] ?? null,
++            'sort_order' => $data['sort_order'] ?? 0,
++            'is_active' => $data['is_active'] ?? true,
++        ]) > 0;
++    }
++
++    public function delete(int $id): bool
++    {
++        return DB::affectingStatement($this->sql(self::MODULE, 'delete'), ['id' => $id]) > 0;
++    }
++}
+diff --git a/app/Repositories/Eloquent/MasterPermissionRepository.php b/app/Repositories/Eloquent/MasterPermissionRepository.php
+new file mode 100644
+index 0000000..cfb00d6
+--- /dev/null
++++ b/app/Repositories/Eloquent/MasterPermissionRepository.php
+@@ -0,0 +1,48 @@
++<?php
++
++namespace App\Repositories\Eloquent;
++
++use App\Repositories\Concerns\LoadsSqlFile;
++use App\Repositories\Interfaces\MasterPermissionRepositoryInterface;
++use Illuminate\Support\Facades\DB;
++
++class MasterPermissionRepository implements MasterPermissionRepositoryInterface
++{
++    use LoadsSqlFile;
++
++    private const MODULE = 'master_permission';
++
++    public function all(?string $search = null): array
++    {
++        return DB::select($this->sql(self::MODULE, 'select_all'), [
++            'search' => $search ? "%{$search}%" : null,
++        ]);
++    }
++
++    public function find(int $id): ?object
++    {
++        $rows = DB::select($this->sql(self::MODULE, 'select_by_id'), ['id' => $id]);
++
++        return $rows[0] ?? null;
++    }
++
++    public function create(array $data): int
++    {
++        $rows = DB::select($this->sql(self::MODULE, 'insert'), ['name' => $data['name']]);
++
++        return $rows[0]->id;
++    }
++
++    public function update(int $id, array $data): bool
++    {
++        return DB::affectingStatement($this->sql(self::MODULE, 'update'), [
++            'id' => $id,
++            'name' => $data['name'],
++        ]) > 0;
++    }
++
++    public function delete(int $id): bool
++    {
++        return DB::affectingStatement($this->sql(self::MODULE, 'delete'), ['id' => $id]) > 0;
++    }
++}
+diff --git a/app/Repositories/Eloquent/MasterRoleRepository.php b/app/Repositories/Eloquent/MasterRoleRepository.php
+new file mode 100644
+index 0000000..6f2b35b
+--- /dev/null
++++ b/app/Repositories/Eloquent/MasterRoleRepository.php
+@@ -0,0 +1,60 @@
++<?php
++
++namespace App\Repositories\Eloquent;
++
++use App\Repositories\Concerns\LoadsSqlFile;
++use App\Repositories\Interfaces\MasterRoleRepositoryInterface;
++use Illuminate\Support\Facades\DB;
++use Spatie\Permission\Models\Role;
++
++class MasterRoleRepository implements MasterRoleRepositoryInterface
++{
++    use LoadsSqlFile;
++
++    private const MODULE = 'master_role';
++
++    public function all(?string $search = null): array
++    {
++        return DB::select($this->sql(self::MODULE, 'select_all'), [
++            'search' => $search ? "%{$search}%" : null,
++        ]);
++    }
++
++    public function find(int $id): ?object
++    {
++        $rows = DB::select($this->sql(self::MODULE, 'select_by_id'), ['id' => $id]);
++
++        return $rows[0] ?? null;
++    }
++
++    public function create(array $data): int
++    {
++        $rows = DB::select($this->sql(self::MODULE, 'insert'), ['name' => $data['name']]);
++
++        return $rows[0]->id;
++    }
++
++    public function update(int $id, array $data): bool
++    {
++        return DB::affectingStatement($this->sql(self::MODULE, 'update'), [
++            'id' => $id,
++            'name' => $data['name'],
++        ]) > 0;
++    }
++
++    public function delete(int $id): bool
++    {
++        return DB::affectingStatement($this->sql(self::MODULE, 'delete'), ['id' => $id]) > 0;
++    }
++
++    /**
++     * Dipakai model Eloquent Spatie (bukan file .sql) khusus untuk sinkronisasi
++     * pivot permission, supaya cache permission Spatie ikut ter-invalidate
++     * secara otomatis (ini bagian internal package, bukan query bisnis kita).
++     */
++    public function syncPermissions(int $roleId, array $permissionIds): void
++    {
++        $role = Role::findById($roleId);
++        $role->syncPermissions($permissionIds);
++    }
++}
+diff --git a/app/Repositories/Eloquent/MasterUserRepository.php b/app/Repositories/Eloquent/MasterUserRepository.php
+new file mode 100644
+index 0000000..814fe94
+--- /dev/null
++++ b/app/Repositories/Eloquent/MasterUserRepository.php
+@@ -0,0 +1,66 @@
++<?php
++
++namespace App\Repositories\Eloquent;
++
++use App\Repositories\Concerns\LoadsSqlFile;
++use App\Repositories\Interfaces\MasterUserRepositoryInterface;
++use Illuminate\Support\Facades\DB;
++
++class MasterUserRepository implements MasterUserRepositoryInterface
++{
++    use LoadsSqlFile;
++
++    private const MODULE = 'master_user';
++
++    public function all(?string $search = null): array
++    {
++        $rows = DB::select($this->sql(self::MODULE, 'select_all'), [
++            'search' => $search ? "%{$search}%" : null,
++        ]);
++
++        return $rows;
++    }
++
++    public function find(int $id): ?object
++    {
++        $rows = DB::select($this->sql(self::MODULE, 'select_by_id'), ['id' => $id]);
++
++        return $rows[0] ?? null;
++    }
++
++    public function create(array $data): int
++    {
++        $rows = DB::select($this->sql(self::MODULE, 'insert'), [
++            'name' => $data['name'],
++            'username' => $data['username'],
++            'password' => bcrypt($data['password']),
++            'is_active' => $data['is_active'] ?? true,
++        ]);
++
++        return $rows[0]->id;
++    }
++
++    public function update(int $id, array $data): bool
++    {
++        $affected = DB::affectingStatement($this->sql(self::MODULE, 'update'), [
++            'id' => $id,
++            'name' => $data['name'],
++            'username' => $data['username'],
++            'is_active' => $data['is_active'] ?? true,
++        ]);
++
++        if (! empty($data['password'])) {
++            DB::affectingStatement($this->sql(self::MODULE, 'update_password'), [
++                'id' => $id,
++                'password' => bcrypt($data['password']),
++            ]);
++        }
++
++        return $affected > 0;
++    }
++
++    public function delete(int $id): bool
++    {
++        return DB::affectingStatement($this->sql(self::MODULE, 'delete'), ['id' => $id]) > 0;
++    }
++}
+diff --git a/app/Repositories/Interfaces/MasterMenuSidebarRepositoryInterface.php b/app/Repositories/Interfaces/MasterMenuSidebarRepositoryInterface.php
+new file mode 100644
+index 0000000..85eeb8e
+--- /dev/null
++++ b/app/Repositories/Interfaces/MasterMenuSidebarRepositoryInterface.php
+@@ -0,0 +1,19 @@
++<?php
++
++namespace App\Repositories\Interfaces;
++
++interface MasterMenuSidebarRepositoryInterface
++{
++    public function all(?string $search = null): array;
++
++    /** Menu aktif untuk dirender di layout sidebar, sudah difilter permission user */
++    public function activeForUser(\App\Models\User $user): array;
++
++    public function find(int $id): ?object;
++
++    public function create(array $data): int;
++
++    public function update(int $id, array $data): bool;
++
++    public function delete(int $id): bool;
++}
+diff --git a/app/Repositories/Interfaces/MasterPermissionRepositoryInterface.php b/app/Repositories/Interfaces/MasterPermissionRepositoryInterface.php
+new file mode 100644
+index 0000000..79fdf04
+--- /dev/null
++++ b/app/Repositories/Interfaces/MasterPermissionRepositoryInterface.php
+@@ -0,0 +1,16 @@
++<?php
++
++namespace App\Repositories\Interfaces;
++
++interface MasterPermissionRepositoryInterface
++{
++    public function all(?string $search = null): array;
++
++    public function find(int $id): ?object;
++
++    public function create(array $data): int;
++
++    public function update(int $id, array $data): bool;
++
++    public function delete(int $id): bool;
++}
+diff --git a/app/Repositories/Interfaces/MasterRoleRepositoryInterface.php b/app/Repositories/Interfaces/MasterRoleRepositoryInterface.php
+new file mode 100644
+index 0000000..2438939
+--- /dev/null
++++ b/app/Repositories/Interfaces/MasterRoleRepositoryInterface.php
+@@ -0,0 +1,19 @@
++<?php
++
++namespace App\Repositories\Interfaces;
++
++interface MasterRoleRepositoryInterface
++{
++    public function all(?string $search = null): array;
++
++    public function find(int $id): ?object;
++
++    public function create(array $data): int;
++
++    public function update(int $id, array $data): bool;
++
++    public function delete(int $id): bool;
++
++    /** Sinkronkan daftar permission_id ke role (dipakai halaman assign permission) */
++    public function syncPermissions(int $roleId, array $permissionIds): void;
++}
+diff --git a/app/Repositories/Interfaces/MasterUserRepositoryInterface.php b/app/Repositories/Interfaces/MasterUserRepositoryInterface.php
+new file mode 100644
+index 0000000..d997c7d
+--- /dev/null
++++ b/app/Repositories/Interfaces/MasterUserRepositoryInterface.php
+@@ -0,0 +1,16 @@
++<?php
++
++namespace App\Repositories\Interfaces;
++
++interface MasterUserRepositoryInterface
++{
++    public function all(?string $search = null): array;
++
++    public function find(int $id): ?object;
++
++    public function create(array $data): int;
++
++    public function update(int $id, array $data): bool;
++
++    public function delete(int $id): bool;
++}
+diff --git a/bootstrap/app.php b/bootstrap/app.php
+index 7a2848f..cbfed81 100644
+--- a/bootstrap/app.php
++++ b/bootstrap/app.php
+@@ -12,7 +12,11 @@
+         health: '/up',
+     )
+     ->withMiddleware(function (Middleware $middleware): void {
+-        //
++        $middleware->alias([
++            'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
++            'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
++            'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
++        ]);
+     })
+     ->withExceptions(function (Exceptions $exceptions): void {
+         $exceptions->shouldRenderJsonWhen(
+diff --git a/config/database.php b/config/database.php
+index abbb88e..00445da 100644
+--- a/config/database.php
++++ b/config/database.php
+@@ -17,7 +17,7 @@
+     |
+     */
+ 
+-    'default' => env('DB_CONNECTION', 'sqlite'),
++    'default' => env('DB_CONNECTION', 'pgsql'),
+ 
+     /*
+     |--------------------------------------------------------------------------
+diff --git a/config/permission.php b/config/permission.php
+new file mode 100644
+index 0000000..98527a3
+--- /dev/null
++++ b/config/permission.php
+@@ -0,0 +1,40 @@
++<?php
++
++return [
++
++    'models' => [
++        'permission' => Spatie\Permission\Models\Permission::class,
++        'role' => Spatie\Permission\Models\Role::class,
++    ],
++
++    'table_names' => [
++        'roles' => 'TB_M_ROLE',
++        'permissions' => 'TB_M_PERMISSION',
++        'model_has_permissions' => 'TB_T_MODEL_HAS_PERMISSION',
++        'model_has_roles' => 'TB_T_MODEL_HAS_ROLE',
++        'role_has_permissions' => 'TB_T_ROLE_HAS_PERMISSION',
++    ],
++
++    'column_names' => [
++        'role_pivot_key' => null,
++        'permission_pivot_key' => null,
++        'model_morph_key' => 'model_id',
++        'team_foreign_key' => 'team_id',
++    ],
++
++    'register_permission_check_method' => true,
++    'register_octane_reset_listener' => false,
++    'events_enabled' => false,
++    'teams' => false,
++    'team_resolver' => \Spatie\Permission\DefaultTeamResolver::class,
++
++    'display_permission_in_exception' => false,
++    'display_role_in_exception' => false,
++    'enable_wildcard_permission' => false,
++
++    'cache' => [
++        'expiration_time' => \DateInterval::createFromDateString('24 hours'),
++        'key' => 'spatie.permission.cache',
++        'store' => 'default',
++    ],
++];
+diff --git a/database/factories/UserFactory.php b/database/factories/UserFactory.php
+index c4ceb07..9f23997 100644
+--- a/database/factories/UserFactory.php
++++ b/database/factories/UserFactory.php
+@@ -26,20 +26,10 @@ public function definition(): array
+     {
+         return [
+             'name' => fake()->name(),
+-            'email' => fake()->unique()->safeEmail(),
+-            'email_verified_at' => now(),
++            'username' => fake()->unique()->userName(),
+             'password' => static::$password ??= Hash::make('password'),
++            'is_active' => true,
+             'remember_token' => Str::random(10),
+         ];
+     }
+-
+-    /**
+-     * Indicate that the model's email address should be unverified.
+-     */
+-    public function unverified(): static
+-    {
+-        return $this->state(fn (array $attributes) => [
+-            'email_verified_at' => null,
+-        ]);
+-    }
+ }
+diff --git a/database/migrations/0001_01_01_000000_create_users_table.php b/database/migrations/0001_01_01_000000_create_users_table.php
+index 05fb5d9..643c882 100644
+--- a/database/migrations/0001_01_01_000000_create_users_table.php
++++ b/database/migrations/0001_01_01_000000_create_users_table.php
+@@ -4,6 +4,17 @@
+ use Illuminate\Database\Schema\Blueprint;
+ use Illuminate\Support\Facades\Schema;
+ 
++/*
++|--------------------------------------------------------------------------
++| Catatan penamaan tabel
++|--------------------------------------------------------------------------
++| TB_M_xxx = tabel Master (data referensi)
++| TB_T_xxx = tabel Transaksi / pivot transaksional
++|
++| Tabel internal framework (sessions, cache, jobs) sengaja TIDAK diberi
++| prefix agar tidak mengganggu asumsi default paket pihak ketiga.
++*/
++
+ return new class extends Migration
+ {
+     /**
+@@ -11,20 +22,15 @@
+      */
+     public function up(): void
+     {
+-        Schema::create('users', function (Blueprint $table) {
++        Schema::create('TB_M_USER', function (Blueprint $table) {
+             $table->id();
+             $table->string('name');
+-            $table->string('email')->unique();
+-            $table->timestamp('email_verified_at')->nullable();
++            $table->string('username')->unique();
+             $table->string('password');
++            $table->boolean('is_active')->default(true);
+             $table->rememberToken();
+             $table->timestamps();
+-        });
+-
+-        Schema::create('password_reset_tokens', function (Blueprint $table) {
+-            $table->string('email')->primary();
+-            $table->string('token');
+-            $table->timestamp('created_at')->nullable();
++            $table->softDeletes();
+         });
+ 
+         Schema::create('sessions', function (Blueprint $table) {
+@@ -42,8 +48,7 @@ public function up(): void
+      */
+     public function down(): void
+     {
+-        Schema::dropIfExists('users');
+-        Schema::dropIfExists('password_reset_tokens');
++        Schema::dropIfExists('TB_M_USER');
+         Schema::dropIfExists('sessions');
+     }
+ };
+diff --git a/database/migrations/2025_01_01_000005_create_permission_tables.php b/database/migrations/2025_01_01_000005_create_permission_tables.php
+new file mode 100644
+index 0000000..76f6146
+--- /dev/null
++++ b/database/migrations/2025_01_01_000005_create_permission_tables.php
+@@ -0,0 +1,115 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++use Spatie\Permission\PermissionRegistrar;
++
++/**
++ * Migration tabel Spatie Permission dengan nama tabel sesuai config/permission.php
++ * (TB_M_ROLE, TB_M_PERMISSION = master; TB_T_* = pivot/transaksional).
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        $tableNames = config('permission.table_names');
++        $columnNames = config('permission.column_names');
++        $pivotRole = $columnNames['role_pivot_key'] ?? 'role_id';
++        $pivotPermission = $columnNames['permission_pivot_key'] ?? 'permission_id';
++
++        if (empty($tableNames)) {
++            throw new \Exception('Error: config/permission.php not found or table_names missing. Publish the package config first.');
++        }
++
++        Schema::create($tableNames['permissions'], function (Blueprint $table) {
++            $table->bigIncrements('id');
++            $table->string('name');
++            $table->string('guard_name');
++            $table->timestamps();
++
++            $table->unique(['name', 'guard_name']);
++        });
++
++        Schema::create($tableNames['roles'], function (Blueprint $table) {
++            $table->bigIncrements('id');
++            $table->string('name');
++            $table->string('guard_name');
++            $table->timestamps();
++
++            $table->unique(['name', 'guard_name']);
++        });
++
++        Schema::create($tableNames['model_has_permissions'], function (Blueprint $table) use ($tableNames, $columnNames, $pivotPermission) {
++            $table->unsignedBigInteger($pivotPermission);
++
++            $table->string('model_type');
++            $table->unsignedBigInteger($columnNames['model_morph_key']);
++            $table->index([$columnNames['model_morph_key'], 'model_type'], 'model_has_permissions_model_id_model_type_index');
++
++            $table->foreign($pivotPermission)
++                ->references('id')
++                ->on($tableNames['permissions'])
++                ->onDelete('cascade');
++
++            $table->primary(
++                [$pivotPermission, $columnNames['model_morph_key'], 'model_type'],
++                'model_has_permissions_permission_model_type_primary'
++            );
++        });
++
++        Schema::create($tableNames['model_has_roles'], function (Blueprint $table) use ($tableNames, $columnNames, $pivotRole) {
++            $table->unsignedBigInteger($pivotRole);
++
++            $table->string('model_type');
++            $table->unsignedBigInteger($columnNames['model_morph_key']);
++            $table->index([$columnNames['model_morph_key'], 'model_type'], 'model_has_roles_model_id_model_type_index');
++
++            $table->foreign($pivotRole)
++                ->references('id')
++                ->on($tableNames['roles'])
++                ->onDelete('cascade');
++
++            $table->primary(
++                [$pivotRole, $columnNames['model_morph_key'], 'model_type'],
++                'model_has_roles_role_model_type_primary'
++            );
++        });
++
++        Schema::create($tableNames['role_has_permissions'], function (Blueprint $table) use ($tableNames, $pivotRole, $pivotPermission) {
++            $table->unsignedBigInteger($pivotPermission);
++            $table->unsignedBigInteger($pivotRole);
++
++            $table->foreign($pivotPermission)
++                ->references('id')
++                ->on($tableNames['permissions'])
++                ->onDelete('cascade');
++
++            $table->foreign($pivotRole)
++                ->references('id')
++                ->on($tableNames['roles'])
++                ->onDelete('cascade');
++
++            $table->primary([$pivotPermission, $pivotRole], 'role_has_permissions_permission_id_role_id_primary');
++        });
++
++        app('cache')
++            ->store(config('permission.cache.store') != 'default' ? config('permission.cache.store') : null)
++            ->forget(config('permission.cache.key'));
++    }
++
++    public function down(): void
++    {
++        $tableNames = config('permission.table_names');
++
++        if (empty($tableNames)) {
++            return;
++        }
++
++        Schema::drop($tableNames['role_has_permissions']);
++        Schema::drop($tableNames['model_has_roles']);
++        Schema::drop($tableNames['model_has_permissions']);
++        Schema::drop($tableNames['roles']);
++        Schema::drop($tableNames['permissions']);
++    }
++};
+diff --git a/database/migrations/2025_01_01_000010_create_tb_m_menu_sidebar_table.php b/database/migrations/2025_01_01_000010_create_tb_m_menu_sidebar_table.php
+new file mode 100644
+index 0000000..8c78423
+--- /dev/null
++++ b/database/migrations/2025_01_01_000010_create_tb_m_menu_sidebar_table.php
+@@ -0,0 +1,30 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('TB_M_MENU_SIDEBAR', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('parent_id')->nullable()
++                ->constrained('TB_M_MENU_SIDEBAR')->nullOnDelete();
++            $table->string('name');
++            $table->string('route')->nullable();      // nama route, ex: master-user.index
++            $table->string('icon')->nullable();        // ex: heroicon-o-users
++            $table->string('permission_name')->nullable(); // menu tampil jika user punya permission ini
++            $table->integer('sort_order')->default(0);
++            $table->boolean('is_active')->default(true);
++            $table->timestamps();
++            $table->softDeletes();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('TB_M_MENU_SIDEBAR');
++    }
++};
+diff --git a/database/seeders/DatabaseSeeder.php b/database/seeders/DatabaseSeeder.php
+index 6b901f8..34faa89 100644
+--- a/database/seeders/DatabaseSeeder.php
++++ b/database/seeders/DatabaseSeeder.php
+@@ -15,11 +15,11 @@ class DatabaseSeeder extends Seeder
+      */
+     public function run(): void
+     {
+-        // User::factory(10)->create();
+-
+         User::factory()->create([
+             'name' => 'Test User',
+-            'email' => 'test@example.com',
++            'username' => 'testuser',
+         ]);
++
++        $this->call(MasterAccessSeeder::class);
+     }
+ }
+diff --git a/database/seeders/MasterAccessSeeder.php b/database/seeders/MasterAccessSeeder.php
+new file mode 100644
+index 0000000..2ff3b8d
+--- /dev/null
++++ b/database/seeders/MasterAccessSeeder.php
+@@ -0,0 +1,48 @@
++<?php
++
++namespace Database\Seeders;
++
++use App\Models\User;
++use Illuminate\Database\Seeder;
++use Illuminate\Support\Facades\DB;
++use Spatie\Permission\Models\Permission;
++use Spatie\Permission\Models\Role;
++
++class MasterAccessSeeder extends Seeder
++{
++    public function run(): void
++    {
++        $modules = ['master-user', 'master-role', 'master-permission', 'master-menu-sidebar'];
++        $actions = ['view', 'create', 'edit', 'delete'];
++
++        foreach ($modules as $module) {
++            foreach ($actions as $action) {
++                Permission::firstOrCreate(['name' => "{$module}.{$action}", 'guard_name' => 'web']);
++            }
++        }
++
++        $superAdmin = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
++        $superAdmin->syncPermissions(Permission::all());
++
++        $admin = User::firstOrCreate(
++            ['username' => 'admin'],
++            ['name' => 'Administrator', 'password' => bcrypt('password'), 'is_active' => true]
++        );
++        $admin->assignRole($superAdmin);
++
++        // Contoh menu sidebar dasar untuk 4 modul Master
++        $menus = [
++            ['name' => 'Master User', 'route' => 'master-user.index', 'permission_name' => 'master-user.view', 'sort_order' => 1],
++            ['name' => 'Master Role', 'route' => 'master-role.index', 'permission_name' => 'master-role.view', 'sort_order' => 2],
++            ['name' => 'Master Permission', 'route' => 'master-permission.index', 'permission_name' => 'master-permission.view', 'sort_order' => 3],
++            ['name' => 'Master Menu Sidebar', 'route' => 'master-menu-sidebar.index', 'permission_name' => 'master-menu-sidebar.view', 'sort_order' => 4],
++        ];
++
++        foreach ($menus as $menu) {
++            DB::table('TB_M_MENU_SIDEBAR')->updateOrInsert(
++                ['route' => $menu['route']],
++                $menu + ['is_active' => true, 'created_at' => now(), 'updated_at' => now()]
++            );
++        }
++    }
++}
+diff --git a/resources/sql/master_menu_sidebar/delete.sql b/resources/sql/master_menu_sidebar/delete.sql
+new file mode 100644
+index 0000000..a35f0ab
+--- /dev/null
++++ b/resources/sql/master_menu_sidebar/delete.sql
+@@ -0,0 +1 @@
++UPDATE "TB_M_MENU_SIDEBAR" SET deleted_at = NOW() WHERE id = :id
+diff --git a/resources/sql/master_menu_sidebar/insert.sql b/resources/sql/master_menu_sidebar/insert.sql
+new file mode 100644
+index 0000000..d91fefb
+--- /dev/null
++++ b/resources/sql/master_menu_sidebar/insert.sql
+@@ -0,0 +1,5 @@
++INSERT INTO "TB_M_MENU_SIDEBAR"
++    (parent_id, name, route, icon, permission_name, sort_order, is_active, created_at, updated_at)
++VALUES
++    (:parent_id, :name, :route, :icon, :permission_name, :sort_order, :is_active, NOW(), NOW())
++RETURNING id
+diff --git a/resources/sql/master_menu_sidebar/select_active_for_sidebar.sql b/resources/sql/master_menu_sidebar/select_active_for_sidebar.sql
+new file mode 100644
+index 0000000..74bf74d
+--- /dev/null
++++ b/resources/sql/master_menu_sidebar/select_active_for_sidebar.sql
+@@ -0,0 +1,5 @@
++-- dipakai untuk render sidebar (hanya menu aktif)
++SELECT id, parent_id, name, route, icon, permission_name, sort_order
++FROM "TB_M_MENU_SIDEBAR"
++WHERE deleted_at IS NULL AND is_active = true
++ORDER BY parent_id ASC NULLS FIRST, sort_order ASC
+diff --git a/resources/sql/master_menu_sidebar/select_all.sql b/resources/sql/master_menu_sidebar/select_all.sql
+new file mode 100644
+index 0000000..a5e7f5c
+--- /dev/null
++++ b/resources/sql/master_menu_sidebar/select_all.sql
+@@ -0,0 +1,5 @@
++SELECT id, parent_id, name, route, icon, permission_name, sort_order, is_active
++FROM "TB_M_MENU_SIDEBAR"
++WHERE deleted_at IS NULL
++  AND (:search IS NULL OR name ILIKE :search)
++ORDER BY parent_id ASC NULLS FIRST, sort_order ASC
+diff --git a/resources/sql/master_menu_sidebar/select_by_id.sql b/resources/sql/master_menu_sidebar/select_by_id.sql
+new file mode 100644
+index 0000000..bfc250e
+--- /dev/null
++++ b/resources/sql/master_menu_sidebar/select_by_id.sql
+@@ -0,0 +1,4 @@
++SELECT id, parent_id, name, route, icon, permission_name, sort_order, is_active
++FROM "TB_M_MENU_SIDEBAR"
++WHERE id = :id AND deleted_at IS NULL
++LIMIT 1
+diff --git a/resources/sql/master_menu_sidebar/update.sql b/resources/sql/master_menu_sidebar/update.sql
+new file mode 100644
+index 0000000..530711c
+--- /dev/null
++++ b/resources/sql/master_menu_sidebar/update.sql
+@@ -0,0 +1,10 @@
++UPDATE "TB_M_MENU_SIDEBAR"
++SET parent_id = :parent_id,
++    name = :name,
++    route = :route,
++    icon = :icon,
++    permission_name = :permission_name,
++    sort_order = :sort_order,
++    is_active = :is_active,
++    updated_at = NOW()
++WHERE id = :id
+diff --git a/resources/sql/master_permission/delete.sql b/resources/sql/master_permission/delete.sql
+new file mode 100644
+index 0000000..6f64495
+--- /dev/null
++++ b/resources/sql/master_permission/delete.sql
+@@ -0,0 +1 @@
++DELETE FROM "TB_M_PERMISSION" WHERE id = :id
+diff --git a/resources/sql/master_permission/insert.sql b/resources/sql/master_permission/insert.sql
+new file mode 100644
+index 0000000..ff56ce1
+--- /dev/null
++++ b/resources/sql/master_permission/insert.sql
+@@ -0,0 +1,3 @@
++INSERT INTO "TB_M_PERMISSION" (name, guard_name, created_at, updated_at)
++VALUES (:name, 'web', NOW(), NOW())
++RETURNING id
+diff --git a/resources/sql/master_permission/select_all.sql b/resources/sql/master_permission/select_all.sql
+new file mode 100644
+index 0000000..fba48c7
+--- /dev/null
++++ b/resources/sql/master_permission/select_all.sql
+@@ -0,0 +1,4 @@
++SELECT id, name, created_at, updated_at
++FROM "TB_M_PERMISSION"
++WHERE (:search IS NULL OR name ILIKE :search)
++ORDER BY id DESC
+diff --git a/resources/sql/master_permission/select_by_id.sql b/resources/sql/master_permission/select_by_id.sql
+new file mode 100644
+index 0000000..069d36a
+--- /dev/null
++++ b/resources/sql/master_permission/select_by_id.sql
+@@ -0,0 +1,4 @@
++SELECT id, name, created_at, updated_at
++FROM "TB_M_PERMISSION"
++WHERE id = :id
++LIMIT 1
+diff --git a/resources/sql/master_permission/update.sql b/resources/sql/master_permission/update.sql
+new file mode 100644
+index 0000000..64a2da3
+--- /dev/null
++++ b/resources/sql/master_permission/update.sql
+@@ -0,0 +1,3 @@
++UPDATE "TB_M_PERMISSION"
++SET name = :name, updated_at = NOW()
++WHERE id = :id
+diff --git a/resources/sql/master_role/delete.sql b/resources/sql/master_role/delete.sql
+new file mode 100644
+index 0000000..7911017
+--- /dev/null
++++ b/resources/sql/master_role/delete.sql
+@@ -0,0 +1 @@
++DELETE FROM "TB_M_ROLE" WHERE id = :id
+diff --git a/resources/sql/master_role/insert.sql b/resources/sql/master_role/insert.sql
+new file mode 100644
+index 0000000..78fd2df
+--- /dev/null
++++ b/resources/sql/master_role/insert.sql
+@@ -0,0 +1,3 @@
++INSERT INTO "TB_M_ROLE" (name, guard_name, created_at, updated_at)
++VALUES (:name, 'web', NOW(), NOW())
++RETURNING id
+diff --git a/resources/sql/master_role/select_all.sql b/resources/sql/master_role/select_all.sql
+new file mode 100644
+index 0000000..f9989fa
+--- /dev/null
++++ b/resources/sql/master_role/select_all.sql
+@@ -0,0 +1,5 @@
++SELECT r.id, r.name, r.created_at, r.updated_at,
++       (SELECT COUNT(*) FROM "TB_T_MODEL_HAS_ROLE" mhr WHERE mhr.role_id = r.id) AS total_user
++FROM "TB_M_ROLE" r
++WHERE (:search IS NULL OR r.name ILIKE :search)
++ORDER BY r.id DESC
+diff --git a/resources/sql/master_role/select_by_id.sql b/resources/sql/master_role/select_by_id.sql
+new file mode 100644
+index 0000000..ca4bf1e
+--- /dev/null
++++ b/resources/sql/master_role/select_by_id.sql
+@@ -0,0 +1,4 @@
++SELECT id, name, created_at, updated_at
++FROM "TB_M_ROLE"
++WHERE id = :id
++LIMIT 1
+diff --git a/resources/sql/master_role/update.sql b/resources/sql/master_role/update.sql
+new file mode 100644
+index 0000000..1a7d71c
+--- /dev/null
++++ b/resources/sql/master_role/update.sql
+@@ -0,0 +1,3 @@
++UPDATE "TB_M_ROLE"
++SET name = :name, updated_at = NOW()
++WHERE id = :id
+diff --git a/resources/sql/master_user/delete.sql b/resources/sql/master_user/delete.sql
+new file mode 100644
+index 0000000..5b2fc25
+--- /dev/null
++++ b/resources/sql/master_user/delete.sql
+@@ -0,0 +1,4 @@
++-- resources/sql/master_user/delete.sql (soft delete)
++UPDATE "TB_M_USER"
++SET deleted_at = NOW()
++WHERE id = :id
+diff --git a/resources/sql/master_user/insert.sql b/resources/sql/master_user/insert.sql
+new file mode 100644
+index 0000000..e8a3a09
+--- /dev/null
++++ b/resources/sql/master_user/insert.sql
+@@ -0,0 +1,4 @@
++-- resources/sql/master_user/insert.sql
++INSERT INTO "TB_M_USER" (name, username, password, is_active, created_at, updated_at)
++VALUES (:name, :username, :password, :is_active, NOW(), NOW())
++RETURNING id
+diff --git a/resources/sql/master_user/select_all.sql b/resources/sql/master_user/select_all.sql
+new file mode 100644
+index 0000000..37c597c
+--- /dev/null
++++ b/resources/sql/master_user/select_all.sql
+@@ -0,0 +1,7 @@
++-- resources/sql/master_user/select_all.sql
++-- :search dipakai untuk filter LIKE pada name/username (opsional)
++SELECT id, name, username, is_active, created_at, updated_at
++FROM "TB_M_USER"
++WHERE deleted_at IS NULL
++  AND (:search IS NULL OR name ILIKE :search OR username ILIKE :search)
++ORDER BY id DESC
+diff --git a/resources/sql/master_user/select_by_id.sql b/resources/sql/master_user/select_by_id.sql
+new file mode 100644
+index 0000000..471223f
+--- /dev/null
++++ b/resources/sql/master_user/select_by_id.sql
+@@ -0,0 +1,6 @@
++-- resources/sql/master_user/select_by_id.sql
++SELECT id, name, username, is_active, created_at, updated_at
++FROM "TB_M_USER"
++WHERE id = :id
++  AND deleted_at IS NULL
++LIMIT 1
+diff --git a/resources/sql/master_user/update.sql b/resources/sql/master_user/update.sql
+new file mode 100644
+index 0000000..9d12f9a
+--- /dev/null
++++ b/resources/sql/master_user/update.sql
+@@ -0,0 +1,7 @@
++-- resources/sql/master_user/update.sql
++UPDATE "TB_M_USER"
++SET name = :name,
++    username = :username,
++    is_active = :is_active,
++    updated_at = NOW()
++WHERE id = :id
+diff --git a/resources/sql/master_user/update_password.sql b/resources/sql/master_user/update_password.sql
+new file mode 100644
+index 0000000..ba80a12
+--- /dev/null
++++ b/resources/sql/master_user/update_password.sql
+@@ -0,0 +1,5 @@
++-- resources/sql/master_user/update_password.sql
++UPDATE "TB_M_USER"
++SET password = :password,
++    updated_at = NOW()
++WHERE id = :id
+diff --git a/resources/views/MasterMenuSidebar/create.blade.php b/resources/views/MasterMenuSidebar/create.blade.php
+new file mode 100644
+index 0000000..818fe4a
+--- /dev/null
++++ b/resources/views/MasterMenuSidebar/create.blade.php
+@@ -0,0 +1,45 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Tambah Menu Sidebar</h2></x-slot>
++    <div class="py-6"><div class="max-w-xl mx-auto sm:px-6 lg:px-8">
++        <form method="POST" action="{{ route('master-menu-sidebar.store') }}" class="bg-white shadow rounded-lg p-6 space-y-4">
++            @csrf
++            <div>
++                <x-input-label for="parent_id" value="Menu Induk (opsional)" />
++                <select id="parent_id" name="parent_id" class="mt-1 block w-full border-gray-300 rounded-md">
++                    <option value="">-- Tanpa induk --</option>
++                    @foreach ($parents as $parent)
++                        <option value="{{ $parent->id }}">{{ $parent->name }}</option>
++                    @endforeach
++                </select>
++            </div>
++            <div>
++                <x-input-label for="name" value="Nama Menu" />
++                <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name')" required />
++            </div>
++            <div>
++                <x-input-label for="route" value="Nama Route (mis: master-user.index)" />
++                <x-text-input id="route" name="route" type="text" class="mt-1 block w-full" :value="old('route')" />
++            </div>
++            <div>
++                <x-input-label for="icon" value="Icon (mis: heroicon-o-users)" />
++                <x-text-input id="icon" name="icon" type="text" class="mt-1 block w-full" :value="old('icon')" />
++            </div>
++            <div>
++                <x-input-label for="permission_name" value="Permission untuk menampilkan menu" />
++                <x-text-input id="permission_name" name="permission_name" type="text" class="mt-1 block w-full" :value="old('permission_name')" />
++            </div>
++            <div>
++                <x-input-label for="sort_order" value="Urutan" />
++                <x-text-input id="sort_order" name="sort_order" type="number" class="mt-1 block w-full" :value="old('sort_order', 0)" />
++            </div>
++            <div class="flex items-center gap-2">
++                <input type="checkbox" id="is_active" name="is_active" value="1" checked>
++                <x-input-label for="is_active" value="Aktif" />
++            </div>
++            <div class="flex justify-end gap-2">
++                <a href="{{ route('master-menu-sidebar.index') }}" class="px-4 py-2">Batal</a>
++                <x-primary-button>Simpan</x-primary-button>
++            </div>
++        </form>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterMenuSidebar/edit.blade.php b/resources/views/MasterMenuSidebar/edit.blade.php
+new file mode 100644
+index 0000000..7939fab
+--- /dev/null
++++ b/resources/views/MasterMenuSidebar/edit.blade.php
+@@ -0,0 +1,47 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Edit Menu Sidebar</h2></x-slot>
++    <div class="py-6"><div class="max-w-xl mx-auto sm:px-6 lg:px-8">
++        <form method="POST" action="{{ route('master-menu-sidebar.update', $menu->id) }}" class="bg-white shadow rounded-lg p-6 space-y-4">
++            @csrf @method('PUT')
++            <div>
++                <x-input-label for="parent_id" value="Menu Induk (opsional)" />
++                <select id="parent_id" name="parent_id" class="mt-1 block w-full border-gray-300 rounded-md">
++                    <option value="">-- Tanpa induk --</option>
++                    @foreach ($parents as $parent)
++                        @if ($parent->id !== $menu->id)
++                            <option value="{{ $parent->id }}" @selected($menu->parent_id == $parent->id)>{{ $parent->name }}</option>
++                        @endif
++                    @endforeach
++                </select>
++            </div>
++            <div>
++                <x-input-label for="name" value="Nama Menu" />
++                <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name', $menu->name)" required />
++            </div>
++            <div>
++                <x-input-label for="route" value="Nama Route" />
++                <x-text-input id="route" name="route" type="text" class="mt-1 block w-full" :value="old('route', $menu->route)" />
++            </div>
++            <div>
++                <x-input-label for="icon" value="Icon" />
++                <x-text-input id="icon" name="icon" type="text" class="mt-1 block w-full" :value="old('icon', $menu->icon)" />
++            </div>
++            <div>
++                <x-input-label for="permission_name" value="Permission untuk menampilkan menu" />
++                <x-text-input id="permission_name" name="permission_name" type="text" class="mt-1 block w-full" :value="old('permission_name', $menu->permission_name)" />
++            </div>
++            <div>
++                <x-input-label for="sort_order" value="Urutan" />
++                <x-text-input id="sort_order" name="sort_order" type="number" class="mt-1 block w-full" :value="old('sort_order', $menu->sort_order)" />
++            </div>
++            <div class="flex items-center gap-2">
++                <input type="checkbox" id="is_active" name="is_active" value="1" @checked($menu->is_active)>
++                <x-input-label for="is_active" value="Aktif" />
++            </div>
++            <div class="flex justify-end gap-2">
++                <a href="{{ route('master-menu-sidebar.index') }}" class="px-4 py-2">Batal</a>
++                <x-primary-button>Update</x-primary-button>
++            </div>
++        </form>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterMenuSidebar/index.blade.php b/resources/views/MasterMenuSidebar/index.blade.php
+new file mode 100644
+index 0000000..40d5736
+--- /dev/null
++++ b/resources/views/MasterMenuSidebar/index.blade.php
+@@ -0,0 +1,51 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Master Menu Sidebar</h2></x-slot>
++    <div class="py-6"><div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-4">
++        @if (session('success'))<div class="bg-green-100 text-green-800 px-4 py-2 rounded">{{ session('success') }}</div>@endif
++        <div class="flex justify-between items-center">
++            <form method="GET" class="flex gap-2">
++                <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari menu" class="border-gray-300 rounded-md">
++                <button class="bg-gray-600 text-white px-3 py-1.5 rounded-md">Cari</button>
++            </form>
++            @can('master-menu-sidebar.create')
++                <a href="{{ route('master-menu-sidebar.create') }}" class="bg-indigo-600 text-white px-4 py-2 rounded-md">+ Tambah Menu</a>
++            @endcan
++        </div>
++        <div class="bg-white shadow rounded-lg overflow-hidden">
++            <table class="min-w-full divide-y divide-gray-200">
++                <thead class="bg-gray-50"><tr>
++                    <th class="px-4 py-2 text-left text-xs text-gray-500">Nama Menu</th>
++                    <th class="px-4 py-2 text-left text-xs text-gray-500">Route</th>
++                    <th class="px-4 py-2 text-left text-xs text-gray-500">Permission</th>
++                    <th class="px-4 py-2 text-left text-xs text-gray-500">Urutan</th>
++                    <th class="px-4 py-2 text-left text-xs text-gray-500">Status</th>
++                    <th class="px-4 py-2 text-right text-xs text-gray-500">Aksi</th>
++                </tr></thead>
++                <tbody class="divide-y divide-gray-100">
++                    @forelse ($menus as $menu)
++                        <tr>
++                            <td class="px-4 py-2">{{ $menu->parent_id ? '— ' : '' }}{{ $menu->name }}</td>
++                            <td class="px-4 py-2">{{ $menu->route }}</td>
++                            <td class="px-4 py-2">{{ $menu->permission_name }}</td>
++                            <td class="px-4 py-2">{{ $menu->sort_order }}</td>
++                            <td class="px-4 py-2">{{ $menu->is_active ? 'Aktif' : 'Nonaktif' }}</td>
++                            <td class="px-4 py-2 text-right space-x-2">
++                                @can('master-menu-sidebar.edit')
++                                    <a href="{{ route('master-menu-sidebar.edit', $menu->id) }}" class="text-indigo-600">Edit</a>
++                                @endcan
++                                @can('master-menu-sidebar.delete')
++                                    <form action="{{ route('master-menu-sidebar.destroy', $menu->id) }}" method="POST" class="inline" onsubmit="return confirm('Hapus menu ini?')">
++                                        @csrf @method('DELETE')
++                                        <button class="text-red-600">Hapus</button>
++                                    </form>
++                                @endcan
++                            </td>
++                        </tr>
++                    @empty
++                        <tr><td colspan="6" class="px-4 py-6 text-center text-gray-400">Belum ada data.</td></tr>
++                    @endforelse
++                </tbody>
++            </table>
++        </div>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterPermission/create.blade.php b/resources/views/MasterPermission/create.blade.php
+new file mode 100644
+index 0000000..cb74c2c
+--- /dev/null
++++ b/resources/views/MasterPermission/create.blade.php
+@@ -0,0 +1,17 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Tambah Permission</h2></x-slot>
++    <div class="py-6"><div class="max-w-xl mx-auto sm:px-6 lg:px-8">
++        <form method="POST" action="{{ route('master-permission.store') }}" class="bg-white shadow rounded-lg p-6 space-y-4">
++            @csrf
++            <div>
++                <x-input-label for="name" value="Nama Permission (mis: master-user.view)" />
++                <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name')" required />
++                <x-input-error :messages="$errors->get('name')" class="mt-1" />
++            </div>
++            <div class="flex justify-end gap-2">
++                <a href="{{ route('master-permission.index') }}" class="px-4 py-2">Batal</a>
++                <x-primary-button>Simpan</x-primary-button>
++            </div>
++        </form>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterPermission/edit.blade.php b/resources/views/MasterPermission/edit.blade.php
+new file mode 100644
+index 0000000..8f7c615
+--- /dev/null
++++ b/resources/views/MasterPermission/edit.blade.php
+@@ -0,0 +1,17 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Edit Permission</h2></x-slot>
++    <div class="py-6"><div class="max-w-xl mx-auto sm:px-6 lg:px-8">
++        <form method="POST" action="{{ route('master-permission.update', $permission->id) }}" class="bg-white shadow rounded-lg p-6 space-y-4">
++            @csrf @method('PUT')
++            <div>
++                <x-input-label for="name" value="Nama Permission" />
++                <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name', $permission->name)" required />
++                <x-input-error :messages="$errors->get('name')" class="mt-1" />
++            </div>
++            <div class="flex justify-end gap-2">
++                <a href="{{ route('master-permission.index') }}" class="px-4 py-2">Batal</a>
++                <x-primary-button>Update</x-primary-button>
++            </div>
++        </form>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterPermission/index.blade.php b/resources/views/MasterPermission/index.blade.php
+new file mode 100644
+index 0000000..e7997ae
+--- /dev/null
++++ b/resources/views/MasterPermission/index.blade.php
+@@ -0,0 +1,43 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Master Permission</h2></x-slot>
++    <div class="py-6"><div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-4">
++        @if (session('success'))<div class="bg-green-100 text-green-800 px-4 py-2 rounded">{{ session('success') }}</div>@endif
++        <div class="flex justify-between items-center">
++            <form method="GET" class="flex gap-2">
++                <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari permission" class="border-gray-300 rounded-md">
++                <button class="bg-gray-600 text-white px-3 py-1.5 rounded-md">Cari</button>
++            </form>
++            @can('master-permission.create')
++                <a href="{{ route('master-permission.create') }}" class="bg-indigo-600 text-white px-4 py-2 rounded-md">+ Tambah Permission</a>
++            @endcan
++        </div>
++        <div class="bg-white shadow rounded-lg overflow-hidden">
++            <table class="min-w-full divide-y divide-gray-200">
++                <thead class="bg-gray-50"><tr>
++                    <th class="px-4 py-2 text-left text-xs text-gray-500">Nama Permission</th>
++                    <th class="px-4 py-2 text-right text-xs text-gray-500">Aksi</th>
++                </tr></thead>
++                <tbody class="divide-y divide-gray-100">
++                    @forelse ($permissions as $permission)
++                        <tr>
++                            <td class="px-4 py-2">{{ $permission->name }}</td>
++                            <td class="px-4 py-2 text-right space-x-2">
++                                @can('master-permission.edit')
++                                    <a href="{{ route('master-permission.edit', $permission->id) }}" class="text-indigo-600">Edit</a>
++                                @endcan
++                                @can('master-permission.delete')
++                                    <form action="{{ route('master-permission.destroy', $permission->id) }}" method="POST" class="inline" onsubmit="return confirm('Hapus permission ini?')">
++                                        @csrf @method('DELETE')
++                                        <button class="text-red-600">Hapus</button>
++                                    </form>
++                                @endcan
++                            </td>
++                        </tr>
++                    @empty
++                        <tr><td colspan="2" class="px-4 py-6 text-center text-gray-400">Belum ada data.</td></tr>
++                    @endforelse
++                </tbody>
++            </table>
++        </div>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterRole/create.blade.php b/resources/views/MasterRole/create.blade.php
+new file mode 100644
+index 0000000..b89066a
+--- /dev/null
++++ b/resources/views/MasterRole/create.blade.php
+@@ -0,0 +1,17 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Tambah Role</h2></x-slot>
++    <div class="py-6"><div class="max-w-xl mx-auto sm:px-6 lg:px-8">
++        <form method="POST" action="{{ route('master-role.store') }}" class="bg-white shadow rounded-lg p-6 space-y-4">
++            @csrf
++            <div>
++                <x-input-label for="name" value="Nama Role" />
++                <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name')" required />
++                <x-input-error :messages="$errors->get('name')" class="mt-1" />
++            </div>
++            <div class="flex justify-end gap-2">
++                <a href="{{ route('master-role.index') }}" class="px-4 py-2">Batal</a>
++                <x-primary-button>Simpan</x-primary-button>
++            </div>
++        </form>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterRole/edit.blade.php b/resources/views/MasterRole/edit.blade.php
+new file mode 100644
+index 0000000..390cc29
+--- /dev/null
++++ b/resources/views/MasterRole/edit.blade.php
+@@ -0,0 +1,17 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Edit Role</h2></x-slot>
++    <div class="py-6"><div class="max-w-xl mx-auto sm:px-6 lg:px-8">
++        <form method="POST" action="{{ route('master-role.update', $role->id) }}" class="bg-white shadow rounded-lg p-6 space-y-4">
++            @csrf @method('PUT')
++            <div>
++                <x-input-label for="name" value="Nama Role" />
++                <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name', $role->name)" required />
++                <x-input-error :messages="$errors->get('name')" class="mt-1" />
++            </div>
++            <div class="flex justify-end gap-2">
++                <a href="{{ route('master-role.index') }}" class="px-4 py-2">Batal</a>
++                <x-primary-button>Update</x-primary-button>
++            </div>
++        </form>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterRole/index.blade.php b/resources/views/MasterRole/index.blade.php
+new file mode 100644
+index 0000000..6ba885f
+--- /dev/null
++++ b/resources/views/MasterRole/index.blade.php
+@@ -0,0 +1,46 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Master Role</h2></x-slot>
++    <div class="py-6"><div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-4">
++        @if (session('success'))<div class="bg-green-100 text-green-800 px-4 py-2 rounded">{{ session('success') }}</div>@endif
++        <div class="flex justify-between items-center">
++            <form method="GET" class="flex gap-2">
++                <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari role" class="border-gray-300 rounded-md">
++                <button class="bg-gray-600 text-white px-3 py-1.5 rounded-md">Cari</button>
++            </form>
++            @can('master-role.create')
++                <a href="{{ route('master-role.create') }}" class="bg-indigo-600 text-white px-4 py-2 rounded-md">+ Tambah Role</a>
++            @endcan
++        </div>
++        <div class="bg-white shadow rounded-lg overflow-hidden">
++            <table class="min-w-full divide-y divide-gray-200">
++                <thead class="bg-gray-50"><tr>
++                    <th class="px-4 py-2 text-left text-xs text-gray-500">Nama Role</th>
++                    <th class="px-4 py-2 text-left text-xs text-gray-500">Jumlah User</th>
++                    <th class="px-4 py-2 text-right text-xs text-gray-500">Aksi</th>
++                </tr></thead>
++                <tbody class="divide-y divide-gray-100">
++                    @forelse ($roles as $role)
++                        <tr>
++                            <td class="px-4 py-2">{{ $role->name }}</td>
++                            <td class="px-4 py-2">{{ $role->total_user }}</td>
++                            <td class="px-4 py-2 text-right space-x-2">
++                                @can('master-role.edit')
++                                    <a href="{{ route('master-role.permissions', $role->id) }}" class="text-blue-600">Permission</a>
++                                    <a href="{{ route('master-role.edit', $role->id) }}" class="text-indigo-600">Edit</a>
++                                @endcan
++                                @can('master-role.delete')
++                                    <form action="{{ route('master-role.destroy', $role->id) }}" method="POST" class="inline" onsubmit="return confirm('Hapus role ini?')">
++                                        @csrf @method('DELETE')
++                                        <button class="text-red-600">Hapus</button>
++                                    </form>
++                                @endcan
++                            </td>
++                        </tr>
++                    @empty
++                        <tr><td colspan="3" class="px-4 py-6 text-center text-gray-400">Belum ada data.</td></tr>
++                    @endforelse
++                </tbody>
++            </table>
++        </div>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterRole/permissions.blade.php b/resources/views/MasterRole/permissions.blade.php
+new file mode 100644
+index 0000000..5b2db3b
+--- /dev/null
++++ b/resources/views/MasterRole/permissions.blade.php
+@@ -0,0 +1,20 @@
++<x-app-layout>
++    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800">Permission untuk Role: {{ $role->name }}</h2></x-slot>
++    <div class="py-6"><div class="max-w-3xl mx-auto sm:px-6 lg:px-8">
++        <form method="POST" action="{{ route('master-role.permissions.sync', $role->id) }}" class="bg-white shadow rounded-lg p-6 space-y-4">
++            @csrf @method('PUT')
++            <div class="grid grid-cols-2 gap-2">
++                @foreach ($permissions as $permission)
++                    <label class="flex items-center gap-2">
++                        <input type="checkbox" name="permission_ids[]" value="{{ $permission->id }}">
++                        <span>{{ $permission->name }}</span>
++                    </label>
++                @endforeach
++            </div>
++            <div class="flex justify-end gap-2">
++                <a href="{{ route('master-role.index') }}" class="px-4 py-2">Batal</a>
++                <x-primary-button>Simpan Permission</x-primary-button>
++            </div>
++        </form>
++    </div></div>
++</x-app-layout>
+diff --git a/resources/views/MasterUser/create.blade.php b/resources/views/MasterUser/create.blade.php
+new file mode 100644
+index 0000000..feba23e
+--- /dev/null
++++ b/resources/views/MasterUser/create.blade.php
+@@ -0,0 +1,41 @@
++<x-app-layout>
++    <x-slot name="header">
++        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Tambah User</h2>
++    </x-slot>
++
++    <div class="py-6">
++        <div class="max-w-xl mx-auto sm:px-6 lg:px-8">
++            <form method="POST" action="{{ route('master-user.store') }}" class="bg-white shadow rounded-lg p-6 space-y-4">
++                @csrf
++
++                <div>
++                    <x-input-label for="name" value="Nama" />
++                    <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name')" required />
++                    <x-input-error :messages="$errors->get('name')" class="mt-1" />
++                </div>
++
++                <div>
++                    <x-input-label for="username" value="Username" />
++                    <x-text-input id="username" name="username" type="text" class="mt-1 block w-full" :value="old('username')" required />
++                    <x-input-error :messages="$errors->get('username')" class="mt-1" />
++                </div>
++
++                <div>
++                    <x-input-label for="password" value="Password" />
++                    <x-text-input id="password" name="password" type="password" class="mt-1 block w-full" required />
++                    <x-input-error :messages="$errors->get('password')" class="mt-1" />
++                </div>
++
++                <div class="flex items-center gap-2">
++                    <input type="checkbox" id="is_active" name="is_active" value="1" checked>
++                    <x-input-label for="is_active" value="Aktif" />
++                </div>
++
++                <div class="flex justify-end gap-2">
++                    <a href="{{ route('master-user.index') }}" class="px-4 py-2">Batal</a>
++                    <x-primary-button>Simpan</x-primary-button>
++                </div>
++            </form>
++        </div>
++    </div>
++</x-app-layout>
+diff --git a/resources/views/MasterUser/edit.blade.php b/resources/views/MasterUser/edit.blade.php
+new file mode 100644
+index 0000000..bb9c11a
+--- /dev/null
++++ b/resources/views/MasterUser/edit.blade.php
+@@ -0,0 +1,42 @@
++<x-app-layout>
++    <x-slot name="header">
++        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Edit User</h2>
++    </x-slot>
++
++    <div class="py-6">
++        <div class="max-w-xl mx-auto sm:px-6 lg:px-8">
++            <form method="POST" action="{{ route('master-user.update', $user->id) }}" class="bg-white shadow rounded-lg p-6 space-y-4">
++                @csrf
++                @method('PUT')
++
++                <div>
++                    <x-input-label for="name" value="Nama" />
++                    <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" :value="old('name', $user->name)" required />
++                    <x-input-error :messages="$errors->get('name')" class="mt-1" />
++                </div>
++
++                <div>
++                    <x-input-label for="username" value="Username" />
++                    <x-text-input id="username" name="username" type="text" class="mt-1 block w-full" :value="old('username', $user->username)" required />
++                    <x-input-error :messages="$errors->get('username')" class="mt-1" />
++                </div>
++
++                <div>
++                    <x-input-label for="password" value="Password baru (kosongkan jika tidak diubah)" />
++                    <x-text-input id="password" name="password" type="password" class="mt-1 block w-full" />
++                    <x-input-error :messages="$errors->get('password')" class="mt-1" />
++                </div>
++
++                <div class="flex items-center gap-2">
++                    <input type="checkbox" id="is_active" name="is_active" value="1" @checked($user->is_active)>
++                    <x-input-label for="is_active" value="Aktif" />
++                </div>
++
++                <div class="flex justify-end gap-2">
++                    <a href="{{ route('master-user.index') }}" class="px-4 py-2">Batal</a>
++                    <x-primary-button>Update</x-primary-button>
++                </div>
++            </form>
++        </div>
++    </div>
++</x-app-layout>
+diff --git a/resources/views/MasterUser/index.blade.php b/resources/views/MasterUser/index.blade.php
+new file mode 100644
+index 0000000..9d9659c
+--- /dev/null
++++ b/resources/views/MasterUser/index.blade.php
+@@ -0,0 +1,73 @@
++<x-app-layout>
++    <x-slot name="header">
++        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Master User</h2>
++    </x-slot>
++
++    <div class="py-6">
++        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-4">
++
++            @if (session('success'))
++                <div class="bg-green-100 text-green-800 px-4 py-2 rounded">{{ session('success') }}</div>
++            @endif
++
++            <div class="flex justify-between items-center">
++                <form method="GET" class="flex gap-2">
++                    <input type="text" name="search" value="{{ request('search') }}"
++                           placeholder="Cari nama / username"
++                           class="border-gray-300 rounded-md shadow-sm">
++                    <button class="bg-gray-600 text-white px-3 py-1.5 rounded-md">Cari</button>
++                </form>
++
++                @can('master-user.create')
++                    <a href="{{ route('master-user.create') }}"
++                       class="bg-indigo-600 text-white px-4 py-2 rounded-md">+ Tambah User</a>
++                @endcan
++            </div>
++
++            <div class="bg-white shadow rounded-lg overflow-hidden">
++                <table class="min-w-full divide-y divide-gray-200">
++                    <thead class="bg-gray-50">
++                        <tr>
++                            <th class="px-4 py-2 text-left text-xs font-medium text-gray-500">Nama</th>
++                            <th class="px-4 py-2 text-left text-xs font-medium text-gray-500">Username</th>
++                            <th class="px-4 py-2 text-left text-xs font-medium text-gray-500">Status</th>
++                            <th class="px-4 py-2 text-right text-xs font-medium text-gray-500">Aksi</th>
++                        </tr>
++                    </thead>
++                    <tbody class="divide-y divide-gray-100">
++                        @forelse ($users as $user)
++                            <tr>
++                                <td class="px-4 py-2">{{ $user->name }}</td>
++                                <td class="px-4 py-2">{{ $user->username }}</td>
++                                <td class="px-4 py-2">
++                                    @if ($user->is_active)
++                                        <span class="text-green-600">Aktif</span>
++                                    @else
++                                        <span class="text-red-600">Nonaktif</span>
++                                    @endif
++                                </td>
++                                <td class="px-4 py-2 text-right space-x-2">
++                                    @can('master-user.edit')
++                                        <a href="{{ route('master-user.edit', $user->id) }}" class="text-indigo-600">Edit</a>
++                                    @endcan
++                                    @can('master-user.delete')
++                                        <form action="{{ route('master-user.destroy', $user->id) }}" method="POST"
++                                              class="inline" onsubmit="return confirm('Hapus user ini?')">
++                                            @csrf
++                                            @method('DELETE')
++                                            <button class="text-red-600">Hapus</button>
++                                        </form>
++                                    @endcan
++                                </td>
++                            </tr>
++                        @empty
++                            <tr>
++                                <td colspan="4" class="px-4 py-6 text-center text-gray-400">Belum ada data.</td>
++                            </tr>
++                        @endforelse
++                    </tbody>
++                </table>
++            </div>
++        </div>
++    </div>
++</x-app-layout>
+diff --git a/resources/views/auth/forgot-password.blade.php b/resources/views/auth/forgot-password.blade.php
+deleted file mode 100644
+index cb32e08..0000000
+--- a/resources/views/auth/forgot-password.blade.php
++++ /dev/null
+@@ -1,25 +0,0 @@
+-<x-guest-layout>
+-    <div class="mb-4 text-sm text-gray-600">
+-        {{ __('Forgot your password? No problem. Just let us know your email address and we will email you a password reset link that will allow you to choose a new one.') }}
+-    </div>
+-
+-    <!-- Session Status -->
+-    <x-auth-session-status class="mb-4" :status="session('status')" />
+-
+-    <form method="POST" action="{{ route('password.email') }}">
+-        @csrf
+-
+-        <!-- Email Address -->
+-        <div>
+-            <x-input-label for="email" :value="__('Email')" />
+-            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autofocus />
+-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
+-        </div>
+-
+-        <div class="flex items-center justify-end mt-4">
+-            <x-primary-button>
+-                {{ __('Email Password Reset Link') }}
+-            </x-primary-button>
+-        </div>
+-    </form>
+-</x-guest-layout>
+diff --git a/resources/views/auth/login.blade.php b/resources/views/auth/login.blade.php
+index 3684407..704e255 100644
+--- a/resources/views/auth/login.blade.php
++++ b/resources/views/auth/login.blade.php
+@@ -5,21 +5,15 @@
+     <form method="POST" action="{{ route('login') }}">
+         @csrf
+ 
+-        <!-- Email Address -->
++        <!-- Username -->
+         <div>
+-            <x-input-label for="email" :value="__('Email')" />
+-            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autofocus autocomplete="username" />
+-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
+-        </div>
+-
+-        <!-- username -->
+-        <div class="mt-4">
+-            <x-input-label for="username" :value="__('username')" />
++            <x-input-label for="username" :value="__('Username')" />
+ 
+             <x-text-input id="username" class="block mt-1 w-full"
+-                            type="username"
++                            type="text"
+                             name="username"
+-                            required autocomplete="current-username" />
++                            :value="old('username')"
++                            required autofocus autocomplete="username" />
+ 
+             <x-input-error :messages="$errors->get('username')" class="mt-2" />
+         </div>
+@@ -33,12 +27,6 @@
+         </div>
+ 
+         <div class="flex items-center justify-end mt-4">
+-            @if (Route::has('username.request'))
+-                <a class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" href="{{ route('username.request') }}">
+-                    {{ __('Forgot your username?') }}
+-                </a>
+-            @endif
+-
+             <x-primary-button class="ms-3">
+                 {{ __('Log in') }}
+             </x-primary-button>
+diff --git a/resources/views/auth/register.blade.php b/resources/views/auth/register.blade.php
+index a857242..225ea5a 100644
+--- a/resources/views/auth/register.blade.php
++++ b/resources/views/auth/register.blade.php
+@@ -9,11 +9,11 @@
+             <x-input-error :messages="$errors->get('name')" class="mt-2" />
+         </div>
+ 
+-        <!-- Email Address -->
++        <!-- Username -->
+         <div class="mt-4">
+-            <x-input-label for="email" :value="__('Email')" />
+-            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autocomplete="username" />
+-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
++            <x-input-label for="username" :value="__('Username')" />
++            <x-text-input id="username" class="block mt-1 w-full" type="text" name="username" :value="old('username')" required autocomplete="username" />
++            <x-input-error :messages="$errors->get('username')" class="mt-2" />
+         </div>
+ 
+         <!-- Password -->
+diff --git a/resources/views/auth/reset-password.blade.php b/resources/views/auth/reset-password.blade.php
+deleted file mode 100644
+index a6494cc..0000000
+--- a/resources/views/auth/reset-password.blade.php
++++ /dev/null
+@@ -1,39 +0,0 @@
+-<x-guest-layout>
+-    <form method="POST" action="{{ route('password.store') }}">
+-        @csrf
+-
+-        <!-- Password Reset Token -->
+-        <input type="hidden" name="token" value="{{ $request->route('token') }}">
+-
+-        <!-- Email Address -->
+-        <div>
+-            <x-input-label for="email" :value="__('Email')" />
+-            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email', $request->email)" required autofocus autocomplete="username" />
+-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
+-        </div>
+-
+-        <!-- Password -->
+-        <div class="mt-4">
+-            <x-input-label for="password" :value="__('Password')" />
+-            <x-text-input id="password" class="block mt-1 w-full" type="password" name="password" required autocomplete="new-password" />
+-            <x-input-error :messages="$errors->get('password')" class="mt-2" />
+-        </div>
+-
+-        <!-- Confirm Password -->
+-        <div class="mt-4">
+-            <x-input-label for="password_confirmation" :value="__('Confirm Password')" />
+-
+-            <x-text-input id="password_confirmation" class="block mt-1 w-full"
+-                                type="password"
+-                                name="password_confirmation" required autocomplete="new-password" />
+-
+-            <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
+-        </div>
+-
+-        <div class="flex items-center justify-end mt-4">
+-            <x-primary-button>
+-                {{ __('Reset Password') }}
+-            </x-primary-button>
+-        </div>
+-    </form>
+-</x-guest-layout>
+diff --git a/resources/views/auth/verify-email.blade.php b/resources/views/auth/verify-email.blade.php
+deleted file mode 100644
+index eaf811d..0000000
+--- a/resources/views/auth/verify-email.blade.php
++++ /dev/null
+@@ -1,31 +0,0 @@
+-<x-guest-layout>
+-    <div class="mb-4 text-sm text-gray-600">
+-        {{ __('Thanks for signing up! Before getting started, could you verify your email address by clicking on the link we just emailed to you? If you didn\'t receive the email, we will gladly send you another.') }}
+-    </div>
+-
+-    @if (session('status') == 'verification-link-sent')
+-        <div class="mb-4 font-medium text-sm text-green-600">
+-            {{ __('A new verification link has been sent to the email address you provided during registration.') }}
+-        </div>
+-    @endif
+-
+-    <div class="mt-4 flex items-center justify-between">
+-        <form method="POST" action="{{ route('verification.send') }}">
+-            @csrf
+-
+-            <div>
+-                <x-primary-button>
+-                    {{ __('Resend Verification Email') }}
+-                </x-primary-button>
+-            </div>
+-        </form>
+-
+-        <form method="POST" action="{{ route('logout') }}">
+-            @csrf
+-
+-            <button type="submit" class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+-                {{ __('Log Out') }}
+-            </button>
+-        </form>
+-    </div>
+-</x-guest-layout>
+diff --git a/resources/views/components/dynamic-sidebar.blade.php b/resources/views/components/dynamic-sidebar.blade.php
+new file mode 100644
+index 0000000..103379d
+--- /dev/null
++++ b/resources/views/components/dynamic-sidebar.blade.php
+@@ -0,0 +1,34 @@
++{{--
++    Sertakan komponen ini di resources/views/layouts/navigation.blade.php
++    (file hasil generate Breeze) dengan: <x-dynamic-sidebar />
++--}}
++@php
++    $menuRepository = app(\App\Repositories\Interfaces\MasterMenuSidebarRepositoryInterface::class);
++    $menus = $menuRepository->activeForUser(auth()->user());
++    $parentMenus = collect($menus)->whereNull('parent_id');
++    $childMenus = collect($menus)->whereNotNull('parent_id')->groupBy('parent_id');
++@endphp
++
++<nav class="space-y-1">
++    @foreach ($parentMenus as $menu)
++        <div>
++            <a href="{{ $menu->route ? route($menu->route) : '#' }}"
++               class="block px-3 py-2 rounded-md text-sm font-medium
++                      {{ $menu->route && request()->routeIs($menu->route) ? 'bg-indigo-100 text-indigo-700' : 'text-gray-700 hover:bg-gray-100' }}">
++                {{ $menu->name }}
++            </a>
++
++            @if (isset($childMenus[$menu->id]))
++                <div class="ml-4 space-y-1">
++                    @foreach ($childMenus[$menu->id] as $child)
++                        <a href="{{ $child->route ? route($child->route) : '#' }}"
++                           class="block px-3 py-1.5 rounded-md text-sm
++                                  {{ $child->route && request()->routeIs($child->route) ? 'bg-indigo-100 text-indigo-700' : 'text-gray-600 hover:bg-gray-100' }}">
++                            {{ $child->name }}
++                        </a>
++                    @endforeach
++                </div>
++            @endif
++        </div>
++    @endforeach
++</nav>
+diff --git a/resources/views/layouts/navigation.blade.php b/resources/views/layouts/navigation.blade.php
+index c2d3a65..4951a6c 100644
+--- a/resources/views/layouts/navigation.blade.php
++++ b/resources/views/layouts/navigation.blade.php
+@@ -76,7 +76,7 @@
+         <div class="pt-4 pb-1 border-t border-gray-200">
+             <div class="px-4">
+                 <div class="font-medium text-base text-gray-800">{{ Auth::user()->name }}</div>
+-                <div class="font-medium text-sm text-gray-500">{{ Auth::user()->email }}</div>
++                <div class="font-medium text-sm text-gray-500">{{ Auth::user()->username }}</div>
+             </div>
+ 
+             <div class="mt-3 space-y-1">
+diff --git a/resources/views/profile/partials/update-profile-information-form.blade.php b/resources/views/profile/partials/update-profile-information-form.blade.php
+index 5ae3d35..cd88b29 100644
+--- a/resources/views/profile/partials/update-profile-information-form.blade.php
++++ b/resources/views/profile/partials/update-profile-information-form.blade.php
+@@ -5,14 +5,10 @@
+         </h2>
+ 
+         <p class="mt-1 text-sm text-gray-600">
+-            {{ __("Update your account's profile information and email address.") }}
++            {{ __("Update your account's profile information.") }}
+         </p>
+     </header>
+ 
+-    <form id="send-verification" method="post" action="{{ route('verification.send') }}">
+-        @csrf
+-    </form>
+-
+     <form method="post" action="{{ route('profile.update') }}" class="mt-6 space-y-6">
+         @csrf
+         @method('patch')
+@@ -24,27 +20,9 @@
+         </div>
+ 
+         <div>
+-            <x-input-label for="email" :value="__('Email')" />
+-            <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" :value="old('email', $user->email)" required autocomplete="username" />
+-            <x-input-error class="mt-2" :messages="$errors->get('email')" />
+-
+-            @if ($user instanceof \Illuminate\Contracts\Auth\MustVerifyEmail && ! $user->hasVerifiedEmail())
+-                <div>
+-                    <p class="text-sm mt-2 text-gray-800">
+-                        {{ __('Your email address is unverified.') }}
+-
+-                        <button form="send-verification" class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+-                            {{ __('Click here to re-send the verification email.') }}
+-                        </button>
+-                    </p>
+-
+-                    @if (session('status') === 'verification-link-sent')
+-                        <p class="mt-2 font-medium text-sm text-green-600">
+-                            {{ __('A new verification link has been sent to your email address.') }}
+-                        </p>
+-                    @endif
+-                </div>
+-            @endif
++            <x-input-label for="username" :value="__('Username')" />
++            <x-text-input id="username" name="username" type="text" class="mt-1 block w-full" :value="old('username', $user->username)" required autocomplete="username" />
++            <x-input-error class="mt-2" :messages="$errors->get('username')" />
+         </div>
+ 
+         <div class="flex items-center gap-4">
+diff --git a/routes/auth.php b/routes/auth.php
+index 3926ecf..c6d5e68 100644
+--- a/routes/auth.php
++++ b/routes/auth.php
+@@ -2,13 +2,8 @@
+ 
+ use App\Http\Controllers\Auth\AuthenticatedSessionController;
+ use App\Http\Controllers\Auth\ConfirmablePasswordController;
+-use App\Http\Controllers\Auth\EmailVerificationNotificationController;
+-use App\Http\Controllers\Auth\EmailVerificationPromptController;
+-use App\Http\Controllers\Auth\NewPasswordController;
+ use App\Http\Controllers\Auth\PasswordController;
+-use App\Http\Controllers\Auth\PasswordResetLinkController;
+ use App\Http\Controllers\Auth\RegisteredUserController;
+-use App\Http\Controllers\Auth\VerifyEmailController;
+ use Illuminate\Support\Facades\Route;
+ 
+ Route::middleware('guest')->group(function () {
+@@ -21,32 +16,9 @@
+         ->name('login');
+ 
+     Route::post('login', [AuthenticatedSessionController::class, 'store']);
+-
+-    Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
+-        ->name('password.request');
+-
+-    Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
+-        ->name('password.email');
+-
+-    Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])
+-        ->name('password.reset');
+-
+-    Route::post('reset-password', [NewPasswordController::class, 'store'])
+-        ->name('password.store');
+ });
+ 
+ Route::middleware('auth')->group(function () {
+-    Route::get('verify-email', EmailVerificationPromptController::class)
+-        ->name('verification.notice');
+-
+-    Route::get('verify-email/{id}/{hash}', VerifyEmailController::class)
+-        ->middleware(['signed', 'throttle:6,1'])
+-        ->name('verification.verify');
+-
+-    Route::post('email/verification-notification', [EmailVerificationNotificationController::class, 'store'])
+-        ->middleware('throttle:6,1')
+-        ->name('verification.send');
+-
+     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])
+         ->name('password.confirm');
+ 
+diff --git a/routes/web.php b/routes/web.php
+index 74bb7ca..64c97d2 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -1,5 +1,9 @@
+ <?php
+ 
++use App\Http\Controllers\Master\MasterMenuSidebarController;
++use App\Http\Controllers\Master\MasterPermissionController;
++use App\Http\Controllers\Master\MasterRoleController;
++use App\Http\Controllers\Master\MasterUserController;
+ use App\Http\Controllers\ProfileController;
+ use Illuminate\Support\Facades\Route;
+ 
+@@ -9,12 +13,28 @@
+ 
+ Route::get('/dashboard', function () {
+     return view('dashboard');
+-})->middleware(['auth', 'verified'])->name('dashboard');
++})->middleware(['auth'])->name('dashboard');
+ 
+ Route::middleware('auth')->group(function () {
+     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
++
++    Route::resource('master-user', MasterUserController::class)
++        ->parameters(['master-user' => 'id']);
++
++    Route::resource('master-role', MasterRoleController::class)
++        ->parameters(['master-role' => 'id']);
++    Route::get('master-role/{id}/permissions', [MasterRoleController::class, 'permissions'])
++        ->name('master-role.permissions');
++    Route::put('master-role/{id}/permissions', [MasterRoleController::class, 'syncPermissions'])
++        ->name('master-role.permissions.sync');
++
++    Route::resource('master-permission', MasterPermissionController::class)
++        ->parameters(['master-permission' => 'id']);
++
++    Route::resource('master-menu-sidebar', MasterMenuSidebarController::class)
++        ->parameters(['master-menu-sidebar' => 'id']);
+ });
+ 
+ require __DIR__.'/auth.php';
+diff --git a/tests/Feature/Auth/AuthenticationTest.php b/tests/Feature/Auth/AuthenticationTest.php
+index 13dcb7c..7df7390 100644
+--- a/tests/Feature/Auth/AuthenticationTest.php
++++ b/tests/Feature/Auth/AuthenticationTest.php
+@@ -22,7 +22,7 @@ public function test_users_can_authenticate_using_the_login_screen(): void
+         $user = User::factory()->create();
+ 
+         $response = $this->post('/login', [
+-            'email' => $user->email,
++            'username' => $user->username,
+             'password' => 'password',
+         ]);
+ 
+@@ -35,7 +35,7 @@ public function test_users_can_not_authenticate_with_invalid_password(): void
+         $user = User::factory()->create();
+ 
+         $this->post('/login', [
+-            'email' => $user->email,
++            'username' => $user->username,
+             'password' => 'wrong-password',
+         ]);
+ 
+diff --git a/tests/Feature/Auth/EmailVerificationTest.php b/tests/Feature/Auth/EmailVerificationTest.php
+deleted file mode 100644
+index 705570b..0000000
+--- a/tests/Feature/Auth/EmailVerificationTest.php
++++ /dev/null
+@@ -1,58 +0,0 @@
+-<?php
+-
+-namespace Tests\Feature\Auth;
+-
+-use App\Models\User;
+-use Illuminate\Auth\Events\Verified;
+-use Illuminate\Foundation\Testing\RefreshDatabase;
+-use Illuminate\Support\Facades\Event;
+-use Illuminate\Support\Facades\URL;
+-use Tests\TestCase;
+-
+-class EmailVerificationTest extends TestCase
+-{
+-    use RefreshDatabase;
+-
+-    public function test_email_verification_screen_can_be_rendered(): void
+-    {
+-        $user = User::factory()->unverified()->create();
+-
+-        $response = $this->actingAs($user)->get('/verify-email');
+-
+-        $response->assertStatus(200);
+-    }
+-
+-    public function test_email_can_be_verified(): void
+-    {
+-        $user = User::factory()->unverified()->create();
+-
+-        Event::fake();
+-
+-        $verificationUrl = URL::temporarySignedRoute(
+-            'verification.verify',
+-            now()->addMinutes(60),
+-            ['id' => $user->id, 'hash' => sha1($user->email)]
+-        );
+-
+-        $response = $this->actingAs($user)->get($verificationUrl);
+-
+-        Event::assertDispatched(Verified::class);
+-        $this->assertTrue($user->fresh()->hasVerifiedEmail());
+-        $response->assertRedirect(route('dashboard', absolute: false).'?verified=1');
+-    }
+-
+-    public function test_email_is_not_verified_with_invalid_hash(): void
+-    {
+-        $user = User::factory()->unverified()->create();
+-
+-        $verificationUrl = URL::temporarySignedRoute(
+-            'verification.verify',
+-            now()->addMinutes(60),
+-            ['id' => $user->id, 'hash' => sha1('wrong-email')]
+-        );
+-
+-        $this->actingAs($user)->get($verificationUrl);
+-
+-        $this->assertFalse($user->fresh()->hasVerifiedEmail());
+-    }
+-}
+diff --git a/tests/Feature/Auth/PasswordResetTest.php b/tests/Feature/Auth/PasswordResetTest.php
+deleted file mode 100644
+index aa50350..0000000
+--- a/tests/Feature/Auth/PasswordResetTest.php
++++ /dev/null
+@@ -1,73 +0,0 @@
+-<?php
+-
+-namespace Tests\Feature\Auth;
+-
+-use App\Models\User;
+-use Illuminate\Auth\Notifications\ResetPassword;
+-use Illuminate\Foundation\Testing\RefreshDatabase;
+-use Illuminate\Support\Facades\Notification;
+-use Tests\TestCase;
+-
+-class PasswordResetTest extends TestCase
+-{
+-    use RefreshDatabase;
+-
+-    public function test_reset_password_link_screen_can_be_rendered(): void
+-    {
+-        $response = $this->get('/forgot-password');
+-
+-        $response->assertStatus(200);
+-    }
+-
+-    public function test_reset_password_link_can_be_requested(): void
+-    {
+-        Notification::fake();
+-
+-        $user = User::factory()->create();
+-
+-        $this->post('/forgot-password', ['email' => $user->email]);
+-
+-        Notification::assertSentTo($user, ResetPassword::class);
+-    }
+-
+-    public function test_reset_password_screen_can_be_rendered(): void
+-    {
+-        Notification::fake();
+-
+-        $user = User::factory()->create();
+-
+-        $this->post('/forgot-password', ['email' => $user->email]);
+-
+-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) {
+-            $response = $this->get('/reset-password/'.$notification->token);
+-
+-            $response->assertStatus(200);
+-
+-            return true;
+-        });
+-    }
+-
+-    public function test_password_can_be_reset_with_valid_token(): void
+-    {
+-        Notification::fake();
+-
+-        $user = User::factory()->create();
+-
+-        $this->post('/forgot-password', ['email' => $user->email]);
+-
+-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+-            $response = $this->post('/reset-password', [
+-                'token' => $notification->token,
+-                'email' => $user->email,
+-                'password' => 'password',
+-                'password_confirmation' => 'password',
+-            ]);
+-
+-            $response
+-                ->assertSessionHasNoErrors()
+-                ->assertRedirect(route('login'));
+-
+-            return true;
+-        });
+-    }
+-}
+diff --git a/tests/Feature/Auth/RegistrationTest.php b/tests/Feature/Auth/RegistrationTest.php
+index 1489d0e..6978b85 100644
+--- a/tests/Feature/Auth/RegistrationTest.php
++++ b/tests/Feature/Auth/RegistrationTest.php
+@@ -20,7 +20,7 @@ public function test_new_users_can_register(): void
+     {
+         $response = $this->post('/register', [
+             'name' => 'Test User',
+-            'email' => 'test@example.com',
++            'username' => 'testuser',
+             'password' => 'password',
+             'password_confirmation' => 'password',
+         ]);
+diff --git a/tests/Feature/ProfileTest.php b/tests/Feature/ProfileTest.php
+index 252fdcc..350c62d 100644
+--- a/tests/Feature/ProfileTest.php
++++ b/tests/Feature/ProfileTest.php
+@@ -29,7 +29,7 @@ public function test_profile_information_can_be_updated(): void
+             ->actingAs($user)
+             ->patch('/profile', [
+                 'name' => 'Test User',
+-                'email' => 'test@example.com',
++                'username' => 'testuser-updated',
+             ]);
+ 
+         $response
+@@ -39,26 +39,7 @@ public function test_profile_information_can_be_updated(): void
+         $user->refresh();
+ 
+         $this->assertSame('Test User', $user->name);
+-        $this->assertSame('test@example.com', $user->email);
+-        $this->assertNull($user->email_verified_at);
+-    }
+-
+-    public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void
+-    {
+-        $user = User::factory()->create();
+-
+-        $response = $this
+-            ->actingAs($user)
+-            ->patch('/profile', [
+-                'name' => 'Test User',
+-                'email' => $user->email,
+-            ]);
+-
+-        $response
+-            ->assertSessionHasNoErrors()
+-            ->assertRedirect('/profile');
+-
+-        $this->assertNotNull($user->refresh()->email_verified_at);
++        $this->assertSame('testuser-updated', $user->username);
+     }
+ 
+     public function test_user_can_delete_their_account(): void

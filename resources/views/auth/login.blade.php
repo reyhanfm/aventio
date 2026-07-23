@@ -5,21 +5,15 @@
     <form method="POST" action="{{ route('login') }}">
         @csrf
 
-        <!-- Email Address -->
+        <!-- Username -->
         <div>
-            <x-input-label for="email" :value="__('Email')" />
-            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autofocus autocomplete="username" />
-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
-        </div>
-
-        <!-- username -->
-        <div class="mt-4">
-            <x-input-label for="username" :value="__('username')" />
+            <x-input-label for="username" :value="__('Username')" />
 
             <x-text-input id="username" class="block mt-1 w-full"
-                            type="username"
+                            type="text"
                             name="username"
-                            required autocomplete="current-username" />
+                            :value="old('username')"
+                            required autofocus autocomplete="username" />
 
             <x-input-error :messages="$errors->get('username')" class="mt-2" />
         </div>
@@ -33,12 +27,6 @@
         </div>
 
         <div class="flex items-center justify-end mt-4">
-            @if (Route::has('username.request'))
-                <a class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" href="{{ route('username.request') }}">
-                    {{ __('Forgot your username?') }}
-                </a>
-            @endif
-
             <x-primary-button class="ms-3">
                 {{ __('Log in') }}
             </x-primary-button>
