@@ -5,14 +5,21 @@ use App\Http\Controllers\Master\MasterPermissionController;
 use App\Http\Controllers\Master\MasterRoleController;
 use App\Http\Controllers\Master\MasterUserController;
 use App\Http\Controllers\ProfileController;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 Route::get('/', function () {
     return view('welcome');
 });
 
 Route::get('/dashboard', function () {
-    return view('dashboard');
+    return view('dashboard', [
+        'totalUsers' => User::count(),
+        'totalRoles' => Role::count(),
+        'totalPermissions' => Permission::count(),
+    ]);
 })->middleware(['auth'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {

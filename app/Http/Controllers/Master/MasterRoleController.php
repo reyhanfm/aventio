@@ -7,18 +7,26 @@ use App\Repositories\Interfaces\MasterPermissionRepositoryInterface;
 use App\Repositories\Interfaces\MasterRoleRepositoryInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\View\View;
 
-class MasterRoleController extends Controller
+class MasterRoleController extends Controller implements HasMiddleware
 {
     public function __construct(
         protected MasterRoleRepositoryInterface $repository,
         protected MasterPermissionRepositoryInterface $permissionRepository,
     ) {
-        $this->middleware('can:master-role.view')->only(['index', 'edit']);
-        $this->middleware('can:master-role.create')->only(['create', 'store']);
-        $this->middleware('can:master-role.edit')->only(['edit', 'update', 'permissions', 'syncPermissions']);
-        $this->middleware('can:master-role.delete')->only(['destroy']);
+    }
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('can:master-role.view', only: ['index', 'edit']),
+            new Middleware('can:master-role.create', only: ['create', 'store']),
+            new Middleware('can:master-role.edit', only: ['edit', 'update', 'permissions', 'syncPermissions']),
+            new Middleware('can:master-role.delete', only: ['destroy']),
+        ];
     }
 
     public function index(Request $request): View

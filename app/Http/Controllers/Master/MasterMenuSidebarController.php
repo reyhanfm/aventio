@@ -6,17 +6,25 @@ use App\Http\Controllers\Controller;
 use App\Repositories\Interfaces\MasterMenuSidebarRepositoryInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\View\View;
 
-class MasterMenuSidebarController extends Controller
+class MasterMenuSidebarController extends Controller implements HasMiddleware
 {
     public function __construct(
         protected MasterMenuSidebarRepositoryInterface $repository
     ) {
-        $this->middleware('can:master-menu-sidebar.view')->only(['index']);
-        $this->middleware('can:master-menu-sidebar.create')->only(['create', 'store']);
-        $this->middleware('can:master-menu-sidebar.edit')->only(['edit', 'update']);
-        $this->middleware('can:master-menu-sidebar.delete')->only(['destroy']);
+    }
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('can:master-menu-sidebar.view', only: ['index']),
+            new Middleware('can:master-menu-sidebar.create', only: ['create', 'store']),
+            new Middleware('can:master-menu-sidebar.edit', only: ['edit', 'update']),
+            new Middleware('can:master-menu-sidebar.delete', only: ['destroy']),
+        ];
     }
 
     public function index(Request $request): View

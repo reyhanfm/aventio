@@ -6,17 +6,25 @@ use App\Http\Controllers\Controller;
 use App\Repositories\Interfaces\MasterUserRepositoryInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\View\View;
 
-class MasterUserController extends Controller
+class MasterUserController extends Controller implements HasMiddleware
 {
     public function __construct(
         protected MasterUserRepositoryInterface $repository
     ) {
-        $this->middleware('can:master-user.view')->only(['index', 'show']);
-        $this->middleware('can:master-user.create')->only(['create', 'store']);
-        $this->middleware('can:master-user.edit')->only(['edit', 'update']);
-        $this->middleware('can:master-user.delete')->only(['destroy']);
+    }
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('can:master-user.view', only: ['index', 'show']),
+            new Middleware('can:master-user.create', only: ['create', 'store']),
+            new Middleware('can:master-user.edit', only: ['edit', 'update']),
+            new Middleware('can:master-user.delete', only: ['destroy']),
+        ];
     }
 
     public function index(Request $request): View

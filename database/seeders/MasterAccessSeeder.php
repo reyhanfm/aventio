@@ -32,10 +32,10 @@ class MasterAccessSeeder extends Seeder
 
         // Contoh menu sidebar dasar untuk 4 modul Master
         $menus = [
-            ['name' => 'Master User', 'route' => 'master-user.index', 'permission_name' => 'master-user.view', 'sort_order' => 1],
-            ['name' => 'Master Role', 'route' => 'master-role.index', 'permission_name' => 'master-role.view', 'sort_order' => 2],
-            ['name' => 'Master Permission', 'route' => 'master-permission.index', 'permission_name' => 'master-permission.view', 'sort_order' => 3],
-            ['name' => 'Master Menu Sidebar', 'route' => 'master-menu-sidebar.index', 'permission_name' => 'master-menu-sidebar.view', 'sort_order' => 4],
+            ['name' => 'Master User', 'route' => 'master-user.index', 'icon' => 'master-user', 'permission_name' => 'master-user.view', 'sort_order' => 1],
+            ['name' => 'Master Role', 'route' => 'master-role.index', 'icon' => 'master-role', 'permission_name' => 'master-role.view', 'sort_order' => 2],
+            ['name' => 'Master Permission', 'route' => 'master-permission.index', 'icon' => 'master-permission', 'permission_name' => 'master-permission.view', 'sort_order' => 3],
+            ['name' => 'Master Menu Sidebar', 'route' => 'master-menu-sidebar.index', 'icon' => 'master-menu-sidebar', 'permission_name' => 'master-menu-sidebar.view', 'sort_order' => 4],
         ];
 
         foreach ($menus as $menu) {

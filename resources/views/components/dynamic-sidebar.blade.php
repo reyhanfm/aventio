@@ -1,34 +1,58 @@
 {{--
-    Sertakan komponen ini di resources/views/layouts/navigation.blade.php
-    (file hasil generate Breeze) dengan: <x-dynamic-sidebar />
+    Sertakan komponen ini di resources/views/layouts/app.blade.php dengan:
+    <x-dynamic-sidebar />
 --}}
 @php
     $menuRepository = app(\App\Repositories\Interfaces\MasterMenuSidebarRepositoryInterface::class);
     $menus = $menuRepository->activeForUser(auth()->user());
-    $parentMenus = collect($menus)->whereNull('parent_id');
+    $parentMenus = collect($menus)->whereNull('parent_id')->sortBy('sort_order');
     $childMenus = collect($menus)->whereNotNull('parent_id')->groupBy('parent_id');
 @endphp
 
-<nav class="space-y-1">
-    @foreach ($parentMenus as $menu)
-        <div>
-            <a href="{{ $menu->route ? route($menu->route) : '#' }}"
-               class="block px-3 py-2 rounded-md text-sm font-medium
-                      {{ $menu->route && request()->routeIs($menu->route) ? 'bg-indigo-100 text-indigo-700' : 'text-gray-700 hover:bg-gray-100' }}">
-                {{ $menu->name }}
-            </a>
+<ul class="menu menu-sm gap-1 [&_li>*]:rounded-lg">
+    <li>
+        <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
+            <x-menu-icon icon="dashboard" />
+            Dashboard
+        </a>
+    </li>
 
-            @if (isset($childMenus[$menu->id]))
-                <div class="ml-4 space-y-1">
-                    @foreach ($childMenus[$menu->id] as $child)
-                        <a href="{{ $child->route ? route($child->route) : '#' }}"
-                           class="block px-3 py-1.5 rounded-md text-sm
-                                  {{ $child->route && request()->routeIs($child->route) ? 'bg-indigo-100 text-indigo-700' : 'text-gray-600 hover:bg-gray-100' }}">
-                            {{ $child->name }}
-                        </a>
-                    @endforeach
-                </div>
-            @endif
-        </div>
+    @if ($parentMenus->isNotEmpty())
+        <li class="menu-title mt-3">
+            <span class="flex items-center gap-1">Master Data</span>
+        </li>
+    @endif
+
+    @foreach ($parentMenus as $menu)
+        @php $children = $childMenus[$menu->id] ?? collect(); @endphp
+
+        @if ($children->isNotEmpty())
+            <li>
+                <details {{ $children->contains(fn ($c) => $c->route && request()->routeIs($c->route)) ? 'open' : '' }}>
+                    <summary>
+                        <x-menu-icon :icon="$menu->icon" />
+                        {{ $menu->name }}
+                    </summary>
+                    <ul>
+                        @foreach ($children->sortBy('sort_order') as $child)
+                            <li>
+                                <a href="{{ $child->route ? route($child->route) : '#' }}"
+                                   class="{{ $child->route && request()->routeIs($child->route) ? 'active' : '' }}">
+                                    {{ $child->name }}
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+            </li>
+        @else
+            <li>
+                <a href="{{ $menu->route ? route($menu->route) : '#' }}"
+                   class="{{ $menu->route && request()->routeIs($menu->route) ? 'active' : '' }}">
+                    <x-menu-icon :icon="$menu->icon" />
+                    {{ $menu->name }}
+                </a>
+            </li>
+        @endif
     @endforeach
-</nav>
+</ul>

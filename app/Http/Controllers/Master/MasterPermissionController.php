@@ -6,17 +6,25 @@ use App\Http\Controllers\Controller;
 use App\Repositories\Interfaces\MasterPermissionRepositoryInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\View\View;
 
-class MasterPermissionController extends Controller
+class MasterPermissionController extends Controller implements HasMiddleware
 {
     public function __construct(
         protected MasterPermissionRepositoryInterface $repository
     ) {
-        $this->middleware('can:master-permission.view')->only(['index']);
-        $this->middleware('can:master-permission.create')->only(['create', 'store']);
-        $this->middleware('can:master-permission.edit')->only(['edit', 'update']);
-        $this->middleware('can:master-permission.delete')->only(['destroy']);
+    }
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('can:master-permission.view', only: ['index']),
+            new Middleware('can:master-permission.create', only: ['create', 'store']),
+            new Middleware('can:master-permission.edit', only: ['edit', 'update']),
+            new Middleware('can:master-permission.delete', only: ['destroy']),
+        ];
     }
 
     public function index(Request $request): View
