@@ -1,0 +1,450 @@
+diff --git a/resources/views/MasterMenuSidebar/index.blade.php b/resources/views/MasterMenuSidebar/index.blade.php
+index 5f0d77d..46715a9 100644
+--- a/resources/views/MasterMenuSidebar/index.blade.php
++++ b/resources/views/MasterMenuSidebar/index.blade.php
+@@ -13,7 +13,7 @@
+             @can('master-menu-sidebar.create')
+                 <button
+                     type="button"
+-                    class="btn btn-primary btn-sm gap-2 shadow-sm"
++                    class="inline-flex items-center gap-1.5 rounded-full bg-primary pl-3.5 pr-4 py-2 text-sm font-semibold text-primary-content shadow-lg shadow-primary/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/40 active:translate-y-0"
+                     x-data
+                     x-on:click="$dispatch('open-modal', 'menu-create')"
+                 >
+@@ -61,12 +61,16 @@ class="btn btn-primary btn-sm gap-2 shadow-sm"
+                                 <td class="text-right">
+                                     <div class="flex justify-end gap-1">
+                                         @can('master-menu-sidebar.edit')
+-                                            <button
+-                                                type="button"
+-                                                class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
++                                            <x-icon-action-button
++                                                color="primary"
++                                                tip="Edit"
+                                                 x-data
+                                                 x-on:click="$dispatch('open-modal', 'menu-edit-{{ $menu->id }}')"
+-                                            >Edit</button>
++                                            >
++                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
++                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
++                                                </svg>
++                                            </x-icon-action-button>
+                                         @endcan
+                                         @can('master-menu-sidebar.delete')
+                                             <x-delete-button
+@@ -92,6 +96,7 @@ class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+         </x-card>
+     </div>
+ 
++    @push('modals')
+     {{-- Modal: Tambah Menu --}}
+     @can('master-menu-sidebar.create')
+         <x-form-modal
+@@ -229,4 +234,5 @@ class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+             </x-form-modal>
+         @endforeach
+     @endcan
++    @endpush
+ </x-app-layout>
+diff --git a/resources/views/MasterPermission/index.blade.php b/resources/views/MasterPermission/index.blade.php
+index 118515b..3c8e073 100644
+--- a/resources/views/MasterPermission/index.blade.php
++++ b/resources/views/MasterPermission/index.blade.php
+@@ -13,7 +13,7 @@
+             @can('master-permission.create')
+                 <button
+                     type="button"
+-                    class="btn btn-primary btn-sm gap-2 shadow-sm"
++                    class="inline-flex items-center gap-1.5 rounded-full bg-primary pl-3.5 pr-4 py-2 text-sm font-semibold text-primary-content shadow-lg shadow-primary/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/40 active:translate-y-0"
+                     x-data
+                     x-on:click="$dispatch('open-modal', 'permission-create')"
+                 >
+@@ -50,12 +50,16 @@ class="btn btn-primary btn-sm gap-2 shadow-sm"
+                                 <td class="text-right">
+                                     <div class="flex justify-end gap-1">
+                                         @can('master-permission.edit')
+-                                            <button
+-                                                type="button"
+-                                                class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
++                                            <x-icon-action-button
++                                                color="primary"
++                                                tip="Edit"
+                                                 x-data
+                                                 x-on:click="$dispatch('open-modal', 'permission-edit-{{ $permission->id }}')"
+-                                            >Edit</button>
++                                            >
++                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
++                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
++                                                </svg>
++                                            </x-icon-action-button>
+                                         @endcan
+                                         @can('master-permission.delete')
+                                             <x-delete-button
+@@ -81,6 +85,7 @@ class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+         </x-card>
+     </div>
+ 
++    @push('modals')
+     {{-- Modal: Tambah Permission --}}
+     @can('master-permission.create')
+         <x-form-modal
+@@ -123,4 +128,5 @@ class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+             </x-form-modal>
+         @endforeach
+     @endcan
++    @endpush
+ </x-app-layout>
+diff --git a/resources/views/MasterRole/index.blade.php b/resources/views/MasterRole/index.blade.php
+index 12d1500..08073b9 100644
+--- a/resources/views/MasterRole/index.blade.php
++++ b/resources/views/MasterRole/index.blade.php
+@@ -13,7 +13,7 @@
+             @can('master-role.create')
+                 <button
+                     type="button"
+-                    class="btn btn-primary btn-sm gap-2 shadow-sm"
++                    class="inline-flex items-center gap-1.5 rounded-full bg-primary pl-3.5 pr-4 py-2 text-sm font-semibold text-primary-content shadow-lg shadow-primary/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/40 active:translate-y-0"
+                     x-data
+                     x-on:click="$dispatch('open-modal', 'role-create')"
+                 >
+@@ -59,13 +59,26 @@ class="btn btn-primary btn-sm gap-2 shadow-sm"
+                                 <td class="text-right">
+                                     <div class="flex justify-end gap-1">
+                                         @can('master-role.edit')
+-                                            <a href="{{ route('master-role.permissions', $role->id) }}" class="btn btn-ghost btn-xs text-info hover:bg-info/10">Permission</a>
+-                                            <button
+-                                                type="button"
+-                                                class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
++                                            <x-icon-action-button
++                                                tag="a"
++                                                :href="route('master-role.permissions', $role->id)"
++                                                color="info"
++                                                tip="Permission"
++                                            >
++                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
++                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
++                                                </svg>
++                                            </x-icon-action-button>
++                                            <x-icon-action-button
++                                                color="primary"
++                                                tip="Edit"
+                                                 x-data
+                                                 x-on:click="$dispatch('open-modal', 'role-edit-{{ $role->id }}')"
+-                                            >Edit</button>
++                                            >
++                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
++                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
++                                                </svg>
++                                            </x-icon-action-button>
+                                         @endcan
+                                         @can('master-role.delete')
+                                             <x-delete-button
+@@ -91,6 +104,7 @@ class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+         </x-card>
+     </div>
+ 
++    @push('modals')
+     {{-- Modal: Tambah Role --}}
+     @can('master-role.create')
+         <x-form-modal
+@@ -133,4 +147,5 @@ class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+             </x-form-modal>
+         @endforeach
+     @endcan
++    @endpush
+ </x-app-layout>
+diff --git a/resources/views/MasterUser/index.blade.php b/resources/views/MasterUser/index.blade.php
+index 0a6a595..c758e5b 100644
+--- a/resources/views/MasterUser/index.blade.php
++++ b/resources/views/MasterUser/index.blade.php
+@@ -13,7 +13,7 @@
+             @can('master-user.create')
+                 <button
+                     type="button"
+-                    class="btn btn-primary btn-sm gap-2 shadow-sm"
++                    class="inline-flex items-center gap-1.5 rounded-full bg-primary pl-3.5 pr-4 py-2 text-sm font-semibold text-primary-content shadow-lg shadow-primary/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/40 active:translate-y-0"
+                     x-data
+                     x-on:click="$dispatch('open-modal', 'user-create')"
+                 >
+@@ -59,12 +59,16 @@ class="btn btn-primary btn-sm gap-2 shadow-sm"
+                                 <td class="text-right">
+                                     <div class="flex justify-end gap-1">
+                                         @can('master-user.edit')
+-                                            <button
+-                                                type="button"
+-                                                class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
++                                            <x-icon-action-button
++                                                color="primary"
++                                                tip="Edit"
+                                                 x-data
+                                                 x-on:click="$dispatch('open-modal', 'user-edit-{{ $user->id }}')"
+-                                            >Edit</button>
++                                            >
++                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
++                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
++                                                </svg>
++                                            </x-icon-action-button>
+                                         @endcan
+                                         @can('master-user.delete')
+                                             <x-delete-button
+@@ -90,6 +94,7 @@ class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+         </x-card>
+     </div>
+ 
++    @push('modals')
+     {{-- Modal: Tambah User --}}
+     @can('master-user.create')
+         <x-form-modal
+@@ -171,4 +176,5 @@ class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+             </x-form-modal>
+         @endforeach
+     @endcan
++    @endpush
+ </x-app-layout>
+diff --git a/resources/views/components/confirm-modal.blade.php b/resources/views/components/confirm-modal.blade.php
+index f4d882c..36fe93d 100644
+--- a/resources/views/components/confirm-modal.blade.php
++++ b/resources/views/components/confirm-modal.blade.php
+@@ -85,15 +85,20 @@ class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
+             </div>
+         </div>
+ 
+-        <div class="flex justify-end gap-2 mt-6">
+-            <button type="button" class="btn btn-ghost btn-sm" x-on:click="show = false" x-text="cancelText"></button>
++        <div class="flex justify-end gap-2.5 mt-6">
+             <button
+                 type="button"
+-                class="btn btn-sm"
++                class="inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
++                x-on:click="show = false"
++                x-text="cancelText"
++            ></button>
++            <button
++                type="button"
++                class="inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:pointer-events-none disabled:translate-y-0"
+                 :class="{
+-                    'btn-error': variant === 'error',
+-                    'btn-warning': variant === 'warning',
+-                    'btn-info': variant === 'info',
++                    'bg-red-600 hover:bg-red-700 shadow-red-600/30': variant === 'error',
++                    'bg-amber-500 hover:bg-amber-600 shadow-amber-500/30': variant === 'warning',
++                    'bg-blue-600 hover:bg-blue-700 shadow-blue-600/30': variant === 'info',
+                 }"
+                 :disabled="loading"
+                 x-on:click="confirm()"
+diff --git a/resources/views/components/delete-button.blade.php b/resources/views/components/delete-button.blade.php
+index 9da1265..e9d6ca2 100644
+--- a/resources/views/components/delete-button.blade.php
++++ b/resources/views/components/delete-button.blade.php
+@@ -4,6 +4,7 @@
+     'title' => 'Hapus data ini?',
+     'message' => 'Tindakan ini tidak dapat dibatalkan.',
+     'confirmText' => 'Ya, hapus',
++    'tip' => 'Hapus',
+ ])
+ 
+ <form method="POST" action="{{ $action }}" id="{{ $id }}" class="hidden">
+@@ -11,9 +12,9 @@
+     @method('DELETE')
+ </form>
+ 
+-<button
+-    type="button"
+-    {{ $attributes->merge(['class' => 'btn btn-ghost btn-xs text-error hover:bg-error/10']) }}
++<x-icon-action-button
++    color="error"
++    :tip="$tip"
+     x-data
+     x-on:click="$dispatch('confirm-action', {
+         formId: @js($id),
+@@ -23,5 +24,11 @@
+         variant: 'error',
+     })"
+ >
+-    {{ $slot->isEmpty() ? 'Hapus' : $slot }}
+-</button>
++    @if ($slot->isEmpty())
++        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
++            <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
++        </svg>
++    @else
++        {{ $slot }}
++    @endif
++</x-icon-action-button>
+diff --git a/resources/views/components/form-modal.blade.php b/resources/views/components/form-modal.blade.php
+index 4b6d459..0e47a93 100644
+--- a/resources/views/components/form-modal.blade.php
++++ b/resources/views/components/form-modal.blade.php
+@@ -75,8 +75,12 @@ class="btn btn-ghost btn-sm btn-circle shrink-0"
+             {{ $slot }}
+         </div>
+ 
+-        <div class="flex justify-end gap-2 px-6 py-4 border-t border-base-300/60 bg-base-200/40">
+-            <button type="button" class="btn btn-ghost" x-on:click="show = false">Batal</button>
++        <div class="flex justify-end gap-2.5 px-6 py-4 border-t border-base-300/60 bg-base-200/40">
++            <button
++                type="button"
++                class="inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
++                x-on:click="show = false"
++            >Batal</button>
+             <x-primary-button>{{ $submitLabel }}</x-primary-button>
+         </div>
+     </form>
+diff --git a/resources/views/components/icon-action-button.blade.php b/resources/views/components/icon-action-button.blade.php
+new file mode 100644
+index 0000000..f143d9f
+--- /dev/null
++++ b/resources/views/components/icon-action-button.blade.php
+@@ -0,0 +1,46 @@
++{{--
++    Tombol aksi berbentuk ikon bulat untuk baris tabel (Edit, Permission, dll).
++    Konsisten dipakai di semua halaman master, menggantikan tombol teks
++    btn-ghost polos yang kurang terasa modern.
++
++    Props:
++    - color   'primary' | 'error' | 'info' | 'warning' (default 'primary')
++    - tip     label tooltip yang muncul saat hover, contoh: 'Edit'
++    - tag     'button' (default) atau 'a' untuk render sebagai link
++    - href    wajib diisi jika tag='a'
++--}}
++@props([
++    'color' => 'primary',
++    'tip' => null,
++    'tag' => 'button',
++    'href' => null,
++])
++
++@php
++    $colors = [
++        'primary' => 'text-primary bg-primary/10 hover:bg-primary/20',
++        'error'   => 'text-error bg-error/10 hover:bg-error/20',
++        'info'    => 'text-info bg-info/10 hover:bg-info/20',
++        'warning' => 'text-warning bg-warning/10 hover:bg-warning/20',
++    ];
++    $colorClass = $colors[$color] ?? $colors['primary'];
++    $baseClass = "inline-flex w-8 h-8 items-center justify-center rounded-lg transition-colors duration-150 shrink-0 $colorClass";
++@endphp
++
++@if ($tag === 'a')
++    <a
++        href="{{ $href }}"
++        {{ $attributes->merge(['class' => $baseClass]) }}
++        @if ($tip) title="{{ $tip }}" aria-label="{{ $tip }}" @endif
++    >
++        {{ $slot }}
++    </a>
++@else
++    <button
++        type="button"
++        {{ $attributes->merge(['class' => $baseClass]) }}
++        @if ($tip) title="{{ $tip }}" aria-label="{{ $tip }}" @endif
++    >
++        {{ $slot }}
++    </button>
++@endif
+diff --git a/resources/views/components/primary-button.blade.php b/resources/views/components/primary-button.blade.php
+index 81837dc..d1a3837 100644
+--- a/resources/views/components/primary-button.blade.php
++++ b/resources/views/components/primary-button.blade.php
+@@ -1,7 +1,7 @@
+ @props(['loading' => false])
+ 
+ <button
+-    {{ $attributes->merge(['type' => 'submit', 'class' => 'btn btn-primary gap-2']) }}
++    {{ $attributes->merge(['type' => 'submit', 'class' => 'inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-content shadow-lg shadow-primary/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/40 active:translate-y-0 disabled:opacity-60 disabled:pointer-events-none disabled:translate-y-0']) }}
+     @if ($loading) x-bind:disabled="loading" @endif
+ >
+     @if ($loading)
+diff --git a/resources/views/components/search-form.blade.php b/resources/views/components/search-form.blade.php
+index c32ea9e..bdf6e20 100644
+--- a/resources/views/components/search-form.blade.php
++++ b/resources/views/components/search-form.blade.php
+@@ -4,13 +4,28 @@
+ ])
+ 
+ <form method="GET" class="w-full sm:w-72">
+-    <label class="input input-bordered flex items-center gap-2 w-full">
+-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-base-content/40 shrink-0">
++    <div class="group relative">
++        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
++             class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-base-content/35 transition-colors group-focus-within:text-primary">
+             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 10a7 7 0 11-14 0 7 7 0 0114 0z" />
+         </svg>
+-        <input type="text" name="{{ $name }}" value="{{ request($name) }}" placeholder="{{ $placeholder }}" class="grow" />
++        <input
++            type="text"
++            name="{{ $name }}"
++            value="{{ request($name) }}"
++            placeholder="{{ $placeholder }}"
++            class="w-full h-10 rounded-full border-0 bg-base-200/70 pl-10 {{ request($name) ? 'pr-9' : 'pr-4' }} text-sm text-base-content placeholder:text-base-content/40 outline-none ring-1 ring-transparent transition-all focus:bg-base-100 focus:ring-2 focus:ring-primary/40"
++        />
+         @if (request($name))
+-            <a href="{{ url()->current() }}" class="text-base-content/40 hover:text-error" aria-label="Bersihkan pencarian">✕</a>
++            <a
++                href="{{ url()->current() }}"
++                class="absolute right-3 top-1/2 -translate-y-1/2 flex items-center justify-center text-base-content/35 hover:text-error transition-colors"
++                aria-label="Bersihkan pencarian"
++            >
++                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3.5 h-3.5">
++                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
++                </svg>
++            </a>
+         @endif
+-    </label>
++    </div>
+ </form>
+diff --git a/resources/views/components/status-badge.blade.php b/resources/views/components/status-badge.blade.php
+index c6669f7..f093c81 100644
+--- a/resources/views/components/status-badge.blade.php
++++ b/resources/views/components/status-badge.blade.php
+@@ -4,7 +4,7 @@
+     'inactiveLabel' => 'Nonaktif',
+ ])
+ 
+-<span {{ $attributes->merge(['class' => 'badge gap-1.5 font-medium ' . ($active ? 'badge-success bg-success/10 text-success border-success/30' : 'badge-ghost bg-base-200 text-base-content/50 border-base-300')]) }}>
+-    <span class="w-1.5 h-1.5 rounded-full {{ $active ? 'bg-success' : 'bg-base-content/30' }}"></span>
++<span {{ $attributes->merge(['class' => 'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ' . ($active ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' : 'bg-gray-100 text-gray-500 ring-gray-400/20')]) }}>
++    <span class="w-1.5 h-1.5 rounded-full {{ $active ? 'bg-emerald-500' : 'bg-gray-400' }}"></span>
+     {{ $active ? $activeLabel : $inactiveLabel }}
+ </span>
+diff --git a/resources/views/components/text-input.blade.php b/resources/views/components/text-input.blade.php
+index 367c0a1..ee3f2c2 100644
+--- a/resources/views/components/text-input.blade.php
++++ b/resources/views/components/text-input.blade.php
+@@ -1,3 +1,3 @@
+ @props(['disabled' => false])
+ 
+-<input @disabled($disabled) {{ $attributes->merge(['class' => 'input input-bordered w-full focus:outline-none focus:input-primary']) }}>
++<input @disabled($disabled) {{ $attributes->merge(['class' => 'w-full h-11 rounded-full border-0 bg-base-200/70 px-5 text-sm text-base-content placeholder:text-base-content/40 outline-none ring-1 ring-transparent transition-all focus:bg-base-100 focus:ring-2 focus:ring-primary/40 disabled:opacity-50']) }}>
+diff --git a/resources/views/layouts/app.blade.php b/resources/views/layouts/app.blade.php
+index b8a9c6b..0601c3c 100644
+--- a/resources/views/layouts/app.blade.php
++++ b/resources/views/layouts/app.blade.php
+@@ -17,6 +17,11 @@
+     <body class="font-sans antialiased bg-base-200">
+         <x-toast />
+         <x-confirm-modal />
++        {{-- All create/edit modals from every page render here via @push('modals'),
++             as direct siblings of body — not nested inside the drawer/header/sidebar
++             structure. This guarantees the modal overlay covers the *entire* viewport
++             (header + sidebar included), not just the main content area. --}}
++        @stack('modals')
+ 
+         <div class="drawer lg:drawer-open">
+             <input id="app-drawer" type="checkbox" class="drawer-toggle" />
+@@ -35,7 +40,14 @@
+ 
+                 <!-- Page Content -->
+                 <main class="flex-1 p-4 sm:p-6 lg:p-8">
+-                    <div class="max-w-7xl mx-auto animate-fade-in-up">
++                    {{-- IMPORTANT: keep this wrapper's entrance animation transform-free.
++                         Any `transform` here (even a no-op left behind by
++                         animation-fill-mode:both) turns this div into a CSS containing
++                         block for descendant `position: fixed` elements — which breaks
++                         every modal on the page (they'd render clipped to this content
++                         area instead of covering the full viewport). Use animate-fade-in
++                         (opacity only), never animate-fade-in-up, on this element. --}}
++                    <div class="max-w-7xl mx-auto animate-fade-in">
+                         {{ $slot }}
+                     </div>
+                 </main>

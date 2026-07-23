@@ -17,6 +17,11 @@
     <body class="font-sans antialiased bg-base-200">
         <x-toast />
         <x-confirm-modal />
+        {{-- All create/edit modals from every page render here via @push('modals'),
+             as direct siblings of body — not nested inside the drawer/header/sidebar
+             structure. This guarantees the modal overlay covers the *entire* viewport
+             (header + sidebar included), not just the main content area. --}}
+        @stack('modals')
 
         <div class="drawer lg:drawer-open">
             <input id="app-drawer" type="checkbox" class="drawer-toggle" />
@@ -35,7 +40,14 @@
 
                 <!-- Page Content -->
                 <main class="flex-1 p-4 sm:p-6 lg:p-8">
-                    <div class="max-w-7xl mx-auto animate-fade-in-up">
+                    {{-- IMPORTANT: keep this wrapper's entrance animation transform-free.
+                         Any `transform` here (even a no-op left behind by
+                         animation-fill-mode:both) turns this div into a CSS containing
+                         block for descendant `position: fixed` elements — which breaks
+                         every modal on the page (they'd render clipped to this content
+                         area instead of covering the full viewport). Use animate-fade-in
+                         (opacity only), never animate-fade-in-up, on this element. --}}
+                    <div class="max-w-7xl mx-auto animate-fade-in">
                         {{ $slot }}
                     </div>
                 </main>
@@ -44,21 +56,21 @@
             <div class="drawer-side z-40">
                 <label for="app-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
 
-                <aside class="w-72 min-h-full bg-base-100 border-r border-base-300/60 flex flex-col">
+                <aside class="w-72 min-h-full bg-slate-900 text-slate-300 flex flex-col">
                     <!-- Brand -->
-                    <div class="p-5 flex items-center gap-3 border-b border-base-300/60 bg-gradient-to-br from-info/15 to-transparent">
-                        <span class="text-3xl leading-none">❄️</span>
-                        <div>
-                            <p class="font-bold text-lg leading-none tracking-tight">Aventio</p>
-                            <p class="text-xs text-base-content/50 mt-1">Winter Console</p>
+                    <div class="h-16 px-5 flex items-center gap-3 border-b border-white/10 shrink-0">
+                        <span class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-info flex items-center justify-center text-lg shadow-lg shadow-primary/30 shrink-0">❄️</span>
+                        <div class="min-w-0">
+                            <p class="font-bold text-base leading-none tracking-tight text-white">Aventio</p>
+                            <p class="text-[11px] text-slate-400 mt-1.5">Winter Console</p>
                         </div>
                     </div>
 
-                    <div class="flex-1 overflow-y-auto p-4">
+                    <div class="flex-1 overflow-y-auto px-3 py-4">
                         <x-dynamic-sidebar />
                     </div>
 
-                    <div class="p-4 border-t border-base-300/60 text-xs text-base-content/40 flex items-center justify-between">
+                    <div class="p-4 border-t border-white/10 text-[11px] text-slate-500 flex items-center justify-between shrink-0">
                         <span>© {{ date('Y') }} Aventio</span>
                         <span>❄</span>
                     </div>

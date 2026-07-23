@@ -4,7 +4,7 @@
     'inactiveLabel' => 'Nonaktif',
 ])
 
-<span {{ $attributes->merge(['class' => 'badge gap-1.5 font-medium ' . ($active ? 'badge-success bg-success/10 text-success border-success/30' : 'badge-ghost bg-base-200 text-base-content/50 border-base-300')]) }}>
-    <span class="w-1.5 h-1.5 rounded-full {{ $active ? 'bg-success' : 'bg-base-content/30' }}"></span>
+<span {{ $attributes->merge(['class' => 'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ' . ($active ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' : 'bg-gray-100 text-gray-500 ring-gray-400/20')]) }}>
+    <span class="w-1.5 h-1.5 rounded-full {{ $active ? 'bg-emerald-500' : 'bg-gray-400' }}"></span>
     {{ $active ? $activeLabel : $inactiveLabel }}
 </span>

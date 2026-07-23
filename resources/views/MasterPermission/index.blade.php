@@ -13,7 +13,7 @@
             @can('master-permission.create')
                 <button
                     type="button"
-                    class="btn btn-primary btn-sm gap-2 shadow-sm"
+                    class="inline-flex items-center gap-1.5 rounded-full bg-primary pl-3.5 pr-4 py-2 text-sm font-semibold text-primary-content shadow-lg shadow-primary/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/40 active:translate-y-0"
                     x-data
                     x-on:click="$dispatch('open-modal', 'permission-create')"
                 >
@@ -50,12 +50,16 @@
                                 <td class="text-right">
                                     <div class="flex justify-end gap-1">
                                         @can('master-permission.edit')
-                                            <button
-                                                type="button"
-                                                class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+                                            <x-icon-action-button
+                                                color="primary"
+                                                tip="Edit"
                                                 x-data
                                                 x-on:click="$dispatch('open-modal', 'permission-edit-{{ $permission->id }}')"
-                                            >Edit</button>
+                                            >
+                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
+                                                </svg>
+                                            </x-icon-action-button>
                                         @endcan
                                         @can('master-permission.delete')
                                             <x-delete-button
@@ -81,6 +85,7 @@
         </x-card>
     </div>
 
+    @push('modals')
     {{-- Modal: Tambah Permission --}}
     @can('master-permission.create')
         <x-form-modal
@@ -123,4 +128,5 @@
             </x-form-modal>
         @endforeach
     @endcan
+    @endpush
 </x-app-layout>

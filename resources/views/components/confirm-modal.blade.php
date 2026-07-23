@@ -85,15 +85,20 @@
             </div>
         </div>
 
-        <div class="flex justify-end gap-2 mt-6">
-            <button type="button" class="btn btn-ghost btn-sm" x-on:click="show = false" x-text="cancelText"></button>
+        <div class="flex justify-end gap-2.5 mt-6">
             <button
                 type="button"
-                class="btn btn-sm"
+                class="inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
+                x-on:click="show = false"
+                x-text="cancelText"
+            ></button>
+            <button
+                type="button"
+                class="inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:pointer-events-none disabled:translate-y-0"
                 :class="{
-                    'btn-error': variant === 'error',
-                    'btn-warning': variant === 'warning',
-                    'btn-info': variant === 'info',
+                    'bg-red-600 hover:bg-red-700 shadow-red-600/30': variant === 'error',
+                    'bg-amber-500 hover:bg-amber-600 shadow-amber-500/30': variant === 'warning',
+                    'bg-blue-600 hover:bg-blue-700 shadow-blue-600/30': variant === 'info',
                 }"
                 :disabled="loading"
                 x-on:click="confirm()"

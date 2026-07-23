@@ -32,8 +32,11 @@ class MasterRoleController extends Controller implements HasMiddleware
     public function index(Request $request): View
     {
         $roles = $this->repository->all($request->input('search'));
+        $permissions = $this->permissionRepository->all();
+        $assignedPermissionIdsByRole = collect($roles)
+            ->mapWithKeys(fn ($role) => [$role->id => $this->repository->permissionIds($role->id)]);
 
-        return view('MasterRole.index', compact('roles'));
+        return view('MasterRole.index', compact('roles', 'permissions', 'assignedPermissionIdsByRole'));
     }
 
     public function store(Request $request): RedirectResponse

@@ -75,8 +75,12 @@
             {{ $slot }}
         </div>
 
-        <div class="flex justify-end gap-2 px-6 py-4 border-t border-base-300/60 bg-base-200/40">
-            <button type="button" class="btn btn-ghost" x-on:click="show = false">Batal</button>
+        <div class="flex justify-end gap-2.5 px-6 py-4 border-t border-base-300/60 bg-base-200/40">
+            <button
+                type="button"
+                class="inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
+                x-on:click="show = false"
+            >Batal</button>
             <x-primary-button>{{ $submitLabel }}</x-primary-button>
         </div>
     </form>

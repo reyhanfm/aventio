@@ -13,7 +13,7 @@
             @can('master-role.create')
                 <button
                     type="button"
-                    class="btn btn-primary btn-sm gap-2 shadow-sm"
+                    class="inline-flex items-center gap-1.5 rounded-full bg-primary pl-3.5 pr-4 py-2 text-sm font-semibold text-primary-content shadow-lg shadow-primary/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/40 active:translate-y-0"
                     x-data
                     x-on:click="$dispatch('open-modal', 'role-create')"
                 >
@@ -59,13 +59,26 @@
                                 <td class="text-right">
                                     <div class="flex justify-end gap-1">
                                         @can('master-role.edit')
-                                            <a href="{{ route('master-role.permissions', $role->id) }}" class="btn btn-ghost btn-xs text-info hover:bg-info/10">Permission</a>
-                                            <button
-                                                type="button"
-                                                class="btn btn-ghost btn-xs text-primary hover:bg-primary/10"
+                                            <x-icon-action-button
+                                                color="info"
+                                                tip="Permission"
+                                                x-data
+                                                x-on:click="$dispatch('open-modal', 'role-permission-{{ $role->id }}')"
+                                            >
+                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+                                                </svg>
+                                            </x-icon-action-button>
+                                            <x-icon-action-button
+                                                color="primary"
+                                                tip="Edit"
                                                 x-data
                                                 x-on:click="$dispatch('open-modal', 'role-edit-{{ $role->id }}')"
-                                            >Edit</button>
+                                            >
+                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
+                                                </svg>
+                                            </x-icon-action-button>
                                         @endcan
                                         @can('master-role.delete')
                                             <x-delete-button
@@ -91,6 +104,7 @@
         </x-card>
     </div>
 
+    @push('modals')
     {{-- Modal: Tambah Role --}}
     @can('master-role.create')
         <x-form-modal
@@ -133,4 +147,90 @@
             </x-form-modal>
         @endforeach
     @endcan
+
+    {{-- Modal: Permission Role (satu per baris, tidak lagi pindah halaman) --}}
+    @can('master-role.edit')
+        @foreach ($roles as $role)
+            <x-modal name="role-permission-{{ $role->id }}" maxWidth="lg">
+                <form
+                    method="POST"
+                    action="{{ route('master-role.permissions.sync', $role->id) }}"
+                    x-data="{
+                        selected: @js(array_map('strval', $assignedPermissionIdsByRole[$role->id] ?? [])),
+                        all: @js(collect($permissions)->pluck('id')->map(fn ($id) => (string) $id)->values()),
+                        toggleAll(check) { this.selected = check ? [...this.all] : []; },
+                    }"
+                    class="flex flex-col max-h-[85vh]"
+                >
+                    @csrf
+                    @method('PUT')
+
+                    <div class="flex items-start justify-between gap-4 px-6 py-5 border-b border-base-300/60">
+                        <div class="min-w-0 flex items-center gap-3">
+                            <span class="w-10 h-10 rounded-xl bg-info/10 flex items-center justify-center shrink-0">
+                                <x-menu-icon icon="master-permission" class="w-5 h-5 text-info" />
+                            </span>
+                            <div class="min-w-0">
+                                <h3 class="text-lg font-semibold text-base-content leading-tight">Permission Role</h3>
+                                <p class="text-sm text-base-content/50 mt-1 truncate">{{ $role->name }}</p>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-sm btn-circle shrink-0" x-on:click="show = false" aria-label="Tutup">✕</button>
+                    </div>
+
+                    <div class="px-6 py-5 space-y-4 overflow-y-auto">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <p class="text-sm text-base-content/60">
+                                <span class="font-medium text-base-content/80" x-text="selected.length"></span> dari {{ count($permissions) }} permission dipilih
+                            </p>
+                            <div class="flex gap-2">
+                                <button
+                                    type="button"
+                                    class="rounded-full px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
+                                    x-on:click="toggleAll(true)"
+                                >Pilih Semua</button>
+                                <button
+                                    type="button"
+                                    class="rounded-full px-3 py-1.5 text-xs font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
+                                    x-on:click="toggleAll(false)"
+                                >Hapus Semua</button>
+                            </div>
+                        </div>
+
+                        @if (count($permissions) === 0)
+                            <x-empty-state title="Belum ada permission" description="Buat permission terlebih dahulu di menu Master Permission." />
+                        @else
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                @foreach ($permissions as $permission)
+                                    <label
+                                        class="flex items-center gap-3 rounded-xl border px-4 py-2.5 cursor-pointer transition-colors"
+                                        :class="selected.includes('{{ $permission->id }}') ? 'bg-info/10 border-info/40' : 'bg-base-200/40 border-transparent hover:border-base-300'"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            name="permission_ids[]"
+                                            value="{{ $permission->id }}"
+                                            x-model="selected"
+                                            class="checkbox checkbox-sm checkbox-info"
+                                        >
+                                        <span class="text-sm font-mono truncate">{{ $permission->name }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+
+                    <div class="flex justify-end gap-2.5 px-6 py-4 border-t border-base-300/60 bg-base-200/40">
+                        <button
+                            type="button"
+                            class="inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
+                            x-on:click="show = false"
+                        >Batal</button>
+                        <x-primary-button>Simpan Permission</x-primary-button>
+                    </div>
+                </form>
+            </x-modal>
+        @endforeach
+    @endcan
+    @endpush
 </x-app-layout>
